@@ -11,7 +11,7 @@ One read-only MCP server for the Technion sites you use every day: deadlines, as
 ![Read-only](https://img.shields.io/badge/Technion%20sites-read--only-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[Supported sites](#-supported-sites) · [Moodle token](#-1-get-your-moodle-token) · [GR++](#-1b-optional-gr) · [Run locally](#-2-run-it-locally) · [Security](#-3-how-the-endpoint-is-protected) · [Deploy](#-4-deploy-to-azure-container-apps) · [Add to Claude](#-5-add-it-to-claude)
+[Supported sites](#-supported-sites) · [Moodle token](#-1-get-your-moodle-token) · [GR++](#-1b-optional-gr) · [Grades](#-1c-optional-technion-grades-site) · [Run locally](#-2-run-it-locally) · [Security](#-3-how-the-endpoint-is-protected) · [Deploy](#-4-deploy-to-azure-container-apps) · [Add to Claude](#-5-add-it-to-claude)
 
 </div>
 
@@ -19,7 +19,7 @@ One read-only MCP server for the Technion sites you use every day: deadlines, as
 
 ## ✨ What it does
 
-A small ASP.NET Core MCP server (C#, .NET 11, official `ModelContextProtocol.AspNetCore` SDK) that lets Claude **read** your own data across Technion websites. It never submits, posts or changes anything. Each site is an independent source with its own tools. Moodle is required, GR++ is optional.
+A small ASP.NET Core MCP server (C#, .NET 11, official `ModelContextProtocol.AspNetCore` SDK) that lets Claude **read** your own data across Technion websites. It never submits, posts or changes anything. Each site is an independent source with its own tools. Configure at least one; the others stay off.
 
 ### 🌐 Supported sites
 
@@ -27,14 +27,16 @@ A small ASP.NET Core MCP server (C#, .NET 11, official `ModelContextProtocol.Asp
 |---|---|---|---|
 | **Moodle** | Courses, deadlines, assignments, course files, grades, calendar, announcements | Personal web service token (or calendar export URL) | [Step 1](#-1-get-your-moodle-token) |
 | **GR++** (CS grades) | Homework, exam dates, grades, course announcements | Technion username and password | [Step 1b](#-1b-optional-gr) |
+| **Technion grades** (grades.technion.ac.il) | Final grades per semester, every grade item and exam moed of a course, publication dates | Technion username and password | [Step 1c](#-1c-optional-technion-grades-site) |
 
-More Technion sites can be added as further tool sets next to these two.
+More Technion sites can be added as further tool sets next to these.
 
 > 💬 *"What's due this week?"* · *"When is my next exam?"* · *"What are my grades so far in Calculus?"*
 
 ```text
  Claude ──HTTPS + access key──▶ Technion MCP ─┬─ token ───────────▶ Moodle
-                                              └─ login (read-only) ─▶ GR++
+                                              ├─ login (read-only) ─▶ GR++
+                                              └─ login (read-only) ─▶ Technion grades
 ```
 
 ### 📚 Moodle tools (9)
@@ -126,6 +128,26 @@ Set `GradesPlus__Username` and `GradesPlus__Password` (your Technion account; bo
 
 ---
 
+## 🎯 1c. Optional: Technion grades site
+
+_The official student grades portal, [grades.technion.ac.il](https://grades.technion.ac.il/login.aspx)._
+
+Like GR++, it has no API: you sign in with your Technion username and password on a web form, so the server signs in as you and reads the pages. It is read-only. It only opens the course list and course grade pages; it never changes anything.
+
+| Tool | What it returns |
+|---|---|
+| `grades_list_courses` | Every course with a grades page, newest semester first, with 8-digit course numbers |
+| `grades_get_course_grades` | All grade items of one course: final grade, exam moed A/B, homework, with exam dates, publication dates and whether an exam scan exists |
+| `grades_get_semester_grades` | The final grade of every course in one semester (default: the newest) |
+| `grades_get_histogram` | Class statistics (students, pass/fail, min, max, average, median, std dev, quartiles), your own grade and the histogram chart image of one grade item |
+
+Set `Grades__Username` and `Grades__Password` (secrets: use user-secrets or Container Apps secrets). Semesters use the same codes as GR++: academic start year plus `01` winter, `02` spring, `03` summer (`202503` = summer 2025/26). After a rejected login the server waits 5 minutes before trying again, so a wrong password can't lock your account.
+
+> [!CAUTION]
+> The server holds your Technion password. Run it only somewhere you trust, and rotate the password if the config leaks. The parsers read the pages' tables by their Hebrew headings, so a redesign of the site may need a parser update.
+
+---
+
 ## 🚀 2. Run it locally
 
 You need the .NET 11 SDK or newer (the project targets `net11.0`).
@@ -140,7 +162,7 @@ dotnet run -- --environment Development --urls http://localhost:5000
 > [!TIP]
 > Keep the `--` before `--environment`. Without it, `dotnet run` does not pass the flag to the app, which then starts in Production, skips user secrets and fails with "Set Moodle__Token". Setting `ASPNETCORE_ENVIRONMENT=Development` instead also works.
 
-`Moodle:BaseUrl` already defaults to `https://moodle26.technion.ac.il` in `appsettings.json`. The server refuses to start without an access key of 24+ characters, a base URL, and either a token or a calendar URL.
+`Moodle:BaseUrl` already defaults to `https://moodle26.technion.ac.il` in `appsettings.json`. The server refuses to start without an access key of 24+ characters, a base URL, and at least one data source: a Moodle token or calendar URL, GR++ credentials, or Technion grades credentials.
 
 Test it with the MCP Inspector:
 
@@ -161,6 +183,9 @@ Choose transport **Streamable HTTP**, URL `http://localhost:5000/mcp`, and add t
 | `GradesPlus:Username` | `GradesPlus__Username` | Optional, secret. Technion username for GR++ |
 | `GradesPlus:Password` | `GradesPlus__Password` | Optional, secret |
 | `GradesPlus:BaseUrl` | `GradesPlus__BaseUrl` | Default `https://grades.cs.technion.ac.il` |
+| `Grades:Username` | `Grades__Username` | Optional, secret. Technion username for grades.technion.ac.il |
+| `Grades:Password` | `Grades__Password` | Optional, secret |
+| `Grades:BaseUrl` | `Grades__BaseUrl` | Default `https://grades.technion.ac.il` |
 | `Mcp:AccessKey` | `Mcp__AccessKey` | Secret, 24+ chars. `dotnet run -- new-key` makes one |
 
 ---
@@ -229,8 +254,10 @@ src/
   Moodle/TimeFormat.cs       unix time to local ISO, HTML to plain text
   Tools/MoodleTools.cs       the nine Moodle MCP tools
   Tools/GradesPlusTools.cs   the five GR++ MCP tools
-  Tools/ToolRunner.cs        error handling shared by both tool sets
+  Tools/GradesTools.cs       the three Technion grades MCP tools
+  Tools/ToolRunner.cs        error handling shared by all tool sets
   GradesPlus/                GR++ login client, HTML parser, semester codes
-tests/TechnionMcp.Tests/    NUnit tests (parsers on HTML fixtures, client login flow)
+  Grades/                    grades.technion.ac.il login client, HTML parser, semester codes
+tests/TechnionMcp.Tests/    NUnit tests (parsers on HTML fixtures, client login flows)
 Dockerfile
 ```
