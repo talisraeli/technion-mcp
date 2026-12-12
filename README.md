@@ -4,6 +4,7 @@
 ![C# 15](https://img.shields.io/badge/C%23-15-239120?logo=csharp&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-server-black)
 ![Read-only](https://img.shields.io/badge/Moodle-read--only-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 A small ASP.NET Core MCP server (C#, .NET 11, official `ModelContextProtocol.AspNetCore` SDK) that lets Claude **read** your own Moodle: courses, deadlines, assignments, course files, grades, calendar and announcements. It never submits, posts or changes anything.
 
