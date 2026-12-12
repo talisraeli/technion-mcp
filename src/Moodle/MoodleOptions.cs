@@ -1,4 +1,4 @@
-namespace MoodleMcp.Moodle;
+namespace TechnionMcp.Moodle;
 
 /// <summary>Settings for the Moodle site. Bound from the "Moodle" config section
 /// (env vars: Moodle__BaseUrl, Moodle__Token, Moodle__CalendarExportUrl, Moodle__TimeZone).</summary>

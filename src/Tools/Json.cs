@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
-namespace MoodleMcp.Tools;
+namespace TechnionMcp.Tools;
 
 /// <summary>Small helpers for reading Moodle's loosely typed JSON and writing compact answers.</summary>
 internal static class Json

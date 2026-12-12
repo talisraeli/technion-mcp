@@ -2,7 +2,7 @@ using System.Globalization;
 
 using Microsoft.Extensions.Options;
 
-namespace MoodleMcp.Moodle;
+namespace TechnionMcp.Moodle;
 
 /// <summary>
 /// Reads Moodle's calendar export (Calendar > Export calendar > Get calendar URL).

@@ -1,12 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <RootNamespace>MoodleMcp</RootNamespace>
+    <RootNamespace>TechnionMcp</RootNamespace>
     <InvariantGlobalization>false</InvariantGlobalization>
     <UserSecretsId>moodle-mcp-technion</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="TechnionMcp.Tests" />
+    <PackageReference Include="AngleSharp" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
   </ItemGroup>
 

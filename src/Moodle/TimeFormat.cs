@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 using Microsoft.Extensions.Options;
 
-namespace MoodleMcp.Moodle;
+namespace TechnionMcp.Moodle;
 
 /// <summary>Turns Moodle's unix timestamps and HTML into text a model reads well.</summary>
 public sealed partial class TimeFormat(IOptions<MoodleOptions> options)
@@ -35,6 +35,10 @@ public sealed partial class TimeFormat(IOptions<MoodleOptions> options)
         var local = TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeSeconds(seconds.Value), zone);
         return local.ToString("yyyy-MM-dd'T'HH:mm:sszzz");
     }
+
+    /// <summary>ISO 8601 for a wall-clock time shown on a site in the configured zone (GR++ prints local times). Null stays null.</summary>
+    public string? FromLocal(DateTime? local) =>
+        local is null ? null : new DateTimeOffset(local.Value, zone.GetUtcOffset(local.Value)).ToString("yyyy-MM-dd'T'HH:mm:sszzz");
 
     public string? FromUtc(DateTimeOffset? value) =>
         value is null ? null : TimeZoneInfo.ConvertTime(value.Value, zone).ToString("yyyy-MM-dd'T'HH:mm:sszzz");

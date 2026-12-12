@@ -16,10 +16,13 @@ jobs:
           dotnet-version: 11.0.x
 
       - name: Restore
-        run: dotnet restore MoodleMcp.slnx
+        run: dotnet restore TechnionMcp.slnx
 
       - name: Build
-        run: dotnet build MoodleMcp.slnx -c Release --no-restore
+        run: dotnet build TechnionMcp.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test TechnionMcp.slnx -c Release --no-build
 
   docker:
     runs-on: ubuntu-latest
@@ -27,4 +30,4 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build image
-        run: docker build -t moodle-mcp .
+        run: docker build -t technion-mcp .

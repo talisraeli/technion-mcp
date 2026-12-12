@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 using Microsoft.Extensions.Options;
 
-namespace MoodleMcp.Moodle;
+namespace TechnionMcp.Moodle;
 
 /// <summary>
 /// Thin client for Moodle's REST web service (webservice/rest/server.php).

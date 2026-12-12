@@ -2,10 +2,10 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY Directory.Build.props Directory.Packages.props .editorconfig ./
-COPY src/MoodleMcp.csproj src/
-RUN dotnet restore src/MoodleMcp.csproj
+COPY src/TechnionMcp.csproj src/
+RUN dotnet restore src/TechnionMcp.csproj
 COPY src/ src/
-RUN dotnet publish src/MoodleMcp.csproj -c Release -o /app --no-restore
+RUN dotnet publish src/TechnionMcp.csproj -c Release -o /app --no-restore
 
 # Run
 FROM mcr.microsoft.com/dotnet/aspnet:11.0
@@ -14,4 +14,4 @@ COPY --from=build /app .
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 USER $APP_UID
-ENTRYPOINT ["dotnet", "MoodleMcp.dll"]
+ENTRYPOINT ["dotnet", "TechnionMcp.dll"]

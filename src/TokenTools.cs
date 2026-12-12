@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace MoodleMcp;
+namespace TechnionMcp;
 
 /// <summary>Command-line helpers that run instead of the server: decode-token and new-key.</summary>
 public static class TokenTools

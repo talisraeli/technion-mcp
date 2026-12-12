@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace MoodleMcp;
+namespace TechnionMcp;
 
 /// <summary>
 /// Keeps the endpoint private, since it can read the owner's Moodle.

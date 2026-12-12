@@ -3,11 +3,11 @@ using System.Text.Json.Nodes;
 
 using ModelContextProtocol.Server;
 
-using MoodleMcp.Moodle;
+using TechnionMcp.Moodle;
 
-using static MoodleMcp.Moodle.MoodleClient;
+using static TechnionMcp.Moodle.MoodleClient;
 
-namespace MoodleMcp.Tools;
+namespace TechnionMcp.Tools;
 
 /// <summary>Read-only tools over the student's own Moodle data. None of them change anything on the site.</summary>
 [McpServerToolType]
@@ -292,26 +292,7 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
     /// <summary>True when a Moodle timestamp is "not set" (0) or not yet past.</summary>
     private static bool EndsAfter(long? timestamp, long now) => (timestamp ?? 0) is 0 || timestamp >= now;
 
-    /// <summary>Runs a tool body and turns Moodle errors into a readable message instead of a generic failure.</summary>
-    private static async Task<string> Run<T>(Func<Task<T>> body)
-    {
-        try
-        {
-            return Json.Write((await body())!);
-        }
-        catch (MoodleException ex)
-        {
-            return Json.Write(new { error = ex.Message });
-        }
-        catch (HttpRequestException ex)
-        {
-            return Json.Write(new { error = $"Couldn't reach Moodle: {ex.Message}" });
-        }
-        catch (TaskCanceledException)
-        {
-            return Json.Write(new { error = "Moodle took too long to answer." });
-        }
-    }
+    private static Task<string> Run<T>(Func<Task<T>> body) => ToolRunner.Run(body);
 
     private async Task<object> FeedWindow(long from, long to, CancellationToken ct)
     {

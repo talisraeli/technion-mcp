@@ -14,6 +14,9 @@
     <File Path=".github/workflows/ci.yml" />
   </Folder>
   <Folder Name="/src/">
-    <Project Path="src/MoodleMcp.csproj" />
+    <Project Path="src/TechnionMcp.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TechnionMcp.Tests/TechnionMcp.Tests.csproj" />
   </Folder>
 </Solution>
