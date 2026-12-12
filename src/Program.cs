@@ -1,4 +1,5 @@
 using TechnionMcp;
+using TechnionMcp.Grades;
 using TechnionMcp.GradesPlus;
 using TechnionMcp.Moodle;
 using TechnionMcp.Tools;
@@ -18,8 +19,10 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.Configure<MoodleOptions>(builder.Configuration.GetSection("Moodle"));
 builder.Services.Configure<GradesPlusOptions>(builder.Configuration.GetSection("GradesPlus"));
+builder.Services.Configure<GradesOptions>(builder.Configuration.GetSection("Grades"));
 var moodleOptions = builder.Configuration.GetSection("Moodle").Get<MoodleOptions>() ?? new();
 var gradesPlusOptions = builder.Configuration.GetSection("GradesPlus").Get<GradesPlusOptions>() ?? new();
+var gradesOptions = builder.Configuration.GetSection("Grades").Get<GradesOptions>() ?? new();
 var accessKey = builder.Configuration["Mcp:AccessKey"];
 
 // Fail fast on settings that would leave the server useless or open.
@@ -28,9 +31,9 @@ if (string.IsNullOrWhiteSpace(moodleOptions.BaseUrl))
     throw new InvalidOperationException("Set Moodle__BaseUrl, e.g. https://moodle25.technion.ac.il");
 }
 
-if (string.IsNullOrWhiteSpace(moodleOptions.Token) && string.IsNullOrWhiteSpace(moodleOptions.CalendarExportUrl) && !gradesPlusOptions.IsConfigured)
+if (string.IsNullOrWhiteSpace(moodleOptions.Token) && string.IsNullOrWhiteSpace(moodleOptions.CalendarExportUrl) && !gradesPlusOptions.IsConfigured && !gradesOptions.IsConfigured)
 {
-    throw new InvalidOperationException("Set Moodle__Token (or Moodle__CalendarExportUrl), or GradesPlus__Username and GradesPlus__Password.");
+    throw new InvalidOperationException("Set Moodle__Token (or Moodle__CalendarExportUrl), GradesPlus__Username and GradesPlus__Password, or Grades__Username and Grades__Password.");
 }
 
 if (string.IsNullOrWhiteSpace(accessKey) || accessKey.Length < 24)
@@ -52,6 +55,14 @@ builder.Services.AddHttpClient<GradesPlusClient>(http =>
     http.Timeout = TimeSpan.FromSeconds(30);
     http.DefaultRequestHeaders.UserAgent.ParseAdd("technion-mcp/1.0");
 });
+builder.Services.AddSingleton<GradesSession>();
+builder.Services.AddHttpClient<GradesClient>(http =>
+{
+    http.BaseAddress = new Uri(gradesOptions.BaseUrl.TrimEnd('/') + "/");
+    http.Timeout = TimeSpan.FromSeconds(30);
+    http.DefaultRequestHeaders.UserAgent.ParseAdd("technion-mcp/1.0");
+})
+    .ConfigurePrimaryHttpMessageHandler(sp => new HttpClientHandler { UseCookies = true, CookieContainer = sp.GetRequiredService<GradesSession>().Cookies });
 builder.Services.AddSingleton<TimeFormat>();
 
 builder.Services
@@ -59,13 +70,14 @@ builder.Services
     {
         options.ServerInfo = new() { Name = "technion-mcp", Version = "1.0.0" };
         options.ServerInstructions =
-            "Read-only access to the user's own Technion Moodle (list_courses, get_upcoming_deadlines, ...) and GR++ CS grades site (grp_ tools). " +
-            "Start with list_courses (Moodle) or grp_list_courses (GR++) to get course ids. " +
+            "Read-only access to the user's own Technion Moodle (list_courses, get_upcoming_deadlines, ...) GR++ CS grades site (grp_ tools) and the Technion grades site (grades_ tools). " +
+            "Start with list_courses (Moodle) grp_list_courses (GR++) or grades_list_courses (Technion grades site) to get course ids. " +
             "Dates are in the site's local time with an offset. Nothing here can submit, post or change anything.";
     })
     .WithHttpTransport(options => options.Stateless = true)
     .WithTools<MoodleTools>()
-    .WithTools<GradesPlusTools>();
+    .WithTools<GradesPlusTools>()
+    .WithTools<GradesTools>();
 
 var app = builder.Build();
 

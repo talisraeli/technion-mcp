@@ -1,3 +1,4 @@
+using TechnionMcp.Grades;
 using TechnionMcp.GradesPlus;
 using TechnionMcp.Moodle;
 
@@ -17,6 +18,10 @@ internal static class ToolRunner
             return Json.Write(new { error = ex.Message });
         }
         catch (GradesPlusException ex)
+        {
+            return Json.Write(new { error = ex.Message });
+        }
+        catch (GradesException ex)
         {
             return Json.Write(new { error = ex.Message });
         }
