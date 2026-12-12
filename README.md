@@ -1,12 +1,43 @@
-# moodle-mcp: Technion Moodle for Claude
+<div align="center">
+
+# 🎓 Technion MCP
+
+**Ask Claude about your Technion studies in plain language.**
+One read-only MCP server for the Technion sites you use every day: deadlines, assignments, grades, exams, course files and announcements.
 
 ![.NET 11](https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&logoColor=white)
 ![C# 15](https://img.shields.io/badge/C%23-15-239120?logo=csharp&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-server-black)
-![Read-only](https://img.shields.io/badge/Moodle-read--only-blue)
+![Read-only](https://img.shields.io/badge/Technion%20sites-read--only-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-A small ASP.NET Core MCP server (C#, .NET 11, official `ModelContextProtocol.AspNetCore` SDK) that lets Claude **read** your own Moodle: courses, deadlines, assignments, course files, grades, calendar and announcements. It never submits, posts or changes anything.
+[Supported sites](#-supported-sites) · [Moodle token](#-1-get-your-moodle-token) · [GR++](#-1b-optional-gr) · [Run locally](#-2-run-it-locally) · [Security](#-3-how-the-endpoint-is-protected) · [Deploy](#-4-deploy-to-azure-container-apps) · [Add to Claude](#-5-add-it-to-claude)
+
+</div>
+
+---
+
+## ✨ What it does
+
+A small ASP.NET Core MCP server (C#, .NET 11, official `ModelContextProtocol.AspNetCore` SDK) that lets Claude **read** your own data across Technion websites. It never submits, posts or changes anything. Each site is an independent source with its own tools. Moodle is required, GR++ is optional.
+
+### 🌐 Supported sites
+
+| Site | What Claude can read | Sign-in | Setup |
+|---|---|---|---|
+| **Moodle** | Courses, deadlines, assignments, course files, grades, calendar, announcements | Personal web service token (or calendar export URL) | [Step 1](#-1-get-your-moodle-token) |
+| **GR++** (CS grades) | Homework, exam dates, grades, course announcements | Technion username and password | [Step 1b](#-1b-optional-gr) |
+
+More Technion sites can be added as further tool sets next to these two.
+
+> 💬 *"What's due this week?"* · *"When is my next exam?"* · *"What are my grades so far in Calculus?"*
+
+```text
+ Claude ──HTTPS + access key──▶ Technion MCP ─┬─ token ───────────▶ Moodle
+                                              └─ login (read-only) ─▶ GR++
+```
+
+### 📚 Moodle tools (9)
 
 | Tool | What it returns | Moodle function |
 |---|---|---|
@@ -20,17 +51,18 @@ A small ASP.NET Core MCP server (C#, .NET 11, official `ModelContextProtocol.Asp
 | `get_grades` | Course totals, or every grade item in one course | `gradereport_overview_get_course_grades`, `gradereport_user_get_grade_items` |
 | `get_course_announcements` | Latest posts in a course's Announcements forum | `mod_forum_get_forums_by_courses`, `mod_forum_get_forum_discussions` |
 
-Dates come back in Israel time with an offset (e.g. `2026-12-15T23:59:00+02:00`). Hebrew course names stay readable.
+> 🕒 Dates come back in Israel time with an offset (e.g. `2026-12-15T23:59:00+02:00`). Hebrew course names stay readable.
 
 ---
 
-## 1. Get your Moodle token
+## 🔑 1. Get your Moodle token
 
 The server talks to Moodle's web service API with a personal token, the same kind the official Moodle app uses (service `moodle_mobile_app`). Technion Moodle signs you in with your Technion account (SSO), so the username/password route (`login/token.php`) won't work. Try these in order.
 
+> [!NOTE]
 > This year's site is `https://moodle26.technion.ac.il` (Moodle תשפ״ז).
 
-### Option A: Security keys page (fastest)
+### ⚡ Option A: Security keys page (fastest)
 
 1. Sign in to Moodle in your browser.
 2. Open `https://moodle26.technion.ac.il/user/managetoken.php` (profile menu > Preferences > Security keys).
@@ -38,7 +70,7 @@ The server talks to Moodle's web service API with a personal token, the same kin
 
 The row often appears only after you've signed in once with the Moodle app on your phone. If the page is empty or missing, use option B.
 
-### Option B: The app's SSO sign-in link
+### 🔗 Option B: The app's SSO sign-in link
 
 This is the exact flow the Moodle app uses, done in a desktop browser.
 
@@ -60,17 +92,41 @@ This is the exact flow the Moodle app uses, done in a desktop browser.
 
 If `launch.php` says mobile services aren't enabled, the site doesn't give students tokens. Use option C.
 
-### Option C: Calendar export only (no token)
+### 📅 Option C: Calendar export only (no token)
 
 Moodle > Calendar > **Export calendar** > choose "All courses" and a time range > **Get calendar URL**. Put that URL in `Moodle__CalendarExportUrl`. With only this set, `get_upcoming_deadlines` and `get_calendar_events` work from the feed and the other tools explain that a token is needed. You can also set both: the token is used first.
 
-### Keep the token safe
+### 🛡️ Keep the token safe
 
-The token can do everything the Moodle app can do as you, including submitting work. This server only calls read functions, but treat the token like a password: never commit it. To revoke it, press **Reset** next to it on the Security keys page. Tokens can also expire (the site decides how long), and then tools answer `invalidtoken`; get a new one the same way.
+> [!WARNING]
+> The token can do everything the Moodle app can do as you, including submitting work. This server only calls read functions, but treat the token like a password: never commit it.
+
+To revoke it, press **Reset** next to it on the Security keys page. Tokens can also expire (the site decides how long), and then tools answer `invalidtoken`; get a new one the same way.
 
 ---
 
-## 2. Run it locally
+## 📊 1b. Optional: GR++
+
+_Technion CS grades site._
+
+The same server can also read [GR++](https://grades.cs.technion.ac.il/): homework, exam dates, grades and course announcements for your CS courses. GR++ has no API or token, only a username and password form, so the server signs in as you and reads the pages (read-only: it never marks homework done or submits anything).
+
+| Tool | What it returns |
+|---|---|
+| `gr_list_courses` | CS courses you're registered to in a semester (with 8-digit course numbers) |
+| `gr_get_homeworks` | Assignments, soonest due first, with file names and how many classmates marked them done |
+| `gr_get_exams` | Exam dates (moed A/B), when grades are due and when they were published |
+| `gr_get_grades` | Your published grades per course, next to the course average |
+| `gr_get_announcements` | Latest staff announcements of one course |
+
+Set `GradesPlus__Username` and `GradesPlus__Password` (your Technion account; both are secrets, use user-secrets or Container Apps secrets). Semesters are codes: academic start year plus `01` winter, `02` spring, `03` summer (`202601` = winter 2026-27). The default is the current one. After a rejected login the server waits 5 minutes before trying again, so a wrong password can't lock your account.
+
+> [!CAUTION]
+> The server holds your Technion password, and GR++ keeps its session in the URL (`?COOKIE=...`). Run it only somewhere you trust, and rotate the password if the config leaks. The parsers read the pages' tables by their Hebrew headings, so a redesign of GR++ may need a parser update.
+
+---
+
+## 🚀 2. Run it locally
 
 You need the .NET 11 SDK or newer (the project targets `net11.0`).
 
@@ -81,7 +137,8 @@ dotnet user-secrets set "Mcp:AccessKey" "$(dotnet run -- new-key)"
 dotnet run -- --environment Development --urls http://localhost:5000
 ```
 
-Keep the `--` before `--environment`. Without it, `dotnet run` does not pass the flag to the app, which then starts in Production, skips user secrets and fails with "Set Moodle__Token". Setting `ASPNETCORE_ENVIRONMENT=Development` instead also works.
+> [!TIP]
+> Keep the `--` before `--environment`. Without it, `dotnet run` does not pass the flag to the app, which then starts in Production, skips user secrets and fails with "Set Moodle__Token". Setting `ASPNETCORE_ENVIRONMENT=Development` instead also works.
 
 `Moodle:BaseUrl` already defaults to `https://moodle26.technion.ac.il` in `appsettings.json`. The server refuses to start without an access key of 24+ characters, a base URL, and either a token or a calendar URL.
 
@@ -93,7 +150,7 @@ npx @modelcontextprotocol/inspector
 
 Choose transport **Streamable HTTP**, URL `http://localhost:5000/mcp`, and add the header `Authorization: Bearer YOUR_ACCESS_KEY`. Call `get_profile` first.
 
-### Configuration
+### ⚙️ Configuration
 
 | Setting | Env var | Notes |
 |---|---|---|
@@ -101,11 +158,14 @@ Choose transport **Streamable HTTP**, URL `http://localhost:5000/mcp`, and add t
 | `Moodle:Token` | `Moodle__Token` | Secret |
 | `Moodle:CalendarExportUrl` | `Moodle__CalendarExportUrl` | Optional, secret (it has a key in it) |
 | `Moodle:TimeZone` | `Moodle__TimeZone` | Default `Asia/Jerusalem` |
+| `GradesPlus:Username` | `GradesPlus__Username` | Optional, secret. Technion username for GR++ |
+| `GradesPlus:Password` | `GradesPlus__Password` | Optional, secret |
+| `GradesPlus:BaseUrl` | `GradesPlus__BaseUrl` | Default `https://grades.cs.technion.ac.il` |
 | `Mcp:AccessKey` | `Mcp__AccessKey` | Secret, 24+ chars. `dotnet run -- new-key` makes one |
 
 ---
 
-## 3. How the endpoint is protected
+## 🔒 3. How the endpoint is protected
 
 Everything except `/health` answers **404** unless the request carries the access key, in one of two ways:
 
@@ -116,48 +176,48 @@ The second form puts the key in the URL, so treat that URL as the secret. To rot
 
 ---
 
-## 4. Deploy to Azure Container Apps
+## ☁️ 4. Deploy to Azure Container Apps
 
 Claude connects from the internet, so the server needs a public `https` address. Container Apps gives you one, scales to zero, and its free monthly grant easily covers one person's use.
 
 ```bash
 az login
-az group create -n moodle-mcp-rg -l israelcentral
+az group create -n technion-mcp-rg -l israelcentral
 
 # Builds the Dockerfile in the cloud and creates the app with public HTTPS ingress
-az containerapp up -n moodle-mcp -g moodle-mcp-rg -l israelcentral \
+az containerapp up -n technion-mcp -g technion-mcp-rg -l israelcentral \
   --source . --ingress external --target-port 8080
 
 # Store secrets as Container Apps secrets, then point env vars at them
-az containerapp secret set -n moodle-mcp -g moodle-mcp-rg \
-  --secrets moodle-token=YOUR_TOKEN access-key=YOUR_ACCESS_KEY
-az containerapp update -n moodle-mcp -g moodle-mcp-rg --set-env-vars \
+az containerapp secret set -n technion-mcp -g technion-mcp-rg \
+  --secrets moodle-token=YOUR_TOKEN access-key=YOUR_ACCESS_KEY gr-user=YOUR_USER gr-pass=YOUR_PASSWORD
+az containerapp update -n technion-mcp -g technion-mcp-rg --set-env-vars \
   Moodle__BaseUrl=https://moodle26.technion.ac.il \
   Moodle__Token=secretref:moodle-token \
   Mcp__AccessKey=secretref:access-key
 
 # Your address
-az containerapp show -n moodle-mcp -g moodle-mcp-rg --query properties.configuration.ingress.fqdn -o tsv
+az containerapp show -n technion-mcp -g technion-mcp-rg --query properties.configuration.ingress.fqdn -o tsv
 ```
 
 Check it: `curl https://YOUR_FQDN/health` should print `"ok"`. The Israel Central region is a suggestion: if Moodle ever refuses requests from abroad, a server in Israel avoids that.
 
-Azure App Service works too (Linux, .NET 11, set the same settings as app settings). Any Docker host works with the included `Dockerfile` (`docker build -t moodle-mcp . && docker run -p 8080:8080 -e ... moodle-mcp`).
+Azure App Service works too (Linux, .NET 11, set the same settings as app settings). Any Docker host works with the included `Dockerfile` (`docker build -t technion-mcp . && docker run -p 8080:8080 -e ... technion-mcp`).
 
 ---
 
-## 5. Add it to Claude
+## 🤖 5. Add it to Claude
 
 1. In Claude, open **Settings > Plugins** (or **Connections**, or **Connectors** on claude.ai) and choose **Add custom connector**.
-2. Name: `Technion Moodle`.
+2. Name: `Technion MCP`.
 3. URL: `https://YOUR_FQDN/k/YOUR_ACCESS_KEY/mcp`
 4. Leave the OAuth fields empty and save.
 
-Then ask something like "what's due this week on Moodle?" or "what did the TA announce in Data Structures?".
+Then ask something like "what's due this week?", "what did the TA announce in Data Structures?" or "when is my next exam?".
 
 ---
 
-## Project layout
+## 🗂️ Project layout
 
 ```
 src/
@@ -167,8 +227,10 @@ src/
   Moodle/MoodleClient.cs     REST calls to webservice/rest/server.php, error mapping
   Moodle/CalendarFeedClient.cs  iCal export reader (no-token fallback)
   Moodle/TimeFormat.cs       unix time to local ISO, HTML to plain text
-  Tools/MoodleTools.cs       the nine MCP tools
+  Tools/MoodleTools.cs       the nine Moodle MCP tools
+  Tools/GradesPlusTools.cs   the five GR++ MCP tools
+  Tools/ToolRunner.cs        error handling shared by both tool sets
+  GradesPlus/                GR++ login client, HTML parser, semester codes
+tests/TechnionMcp.Tests/    NUnit tests (parsers on HTML fixtures, client login flow)
 Dockerfile
 ```
-
-Ideas for later: read the text of lecture PDFs (e.g. with PdfPig), quiz attempts (`mod_quiz_get_user_attempts`), and a cache so repeated calls don't hit Moodle every time.
