@@ -43,15 +43,15 @@ More Technion sites can be added as further tool sets next to these.
 
 | Tool | What it returns | Moodle function |
 |---|---|---|
-| `get_profile` | Your name, user id, site and version (connection check) | `core_webservice_get_site_info` |
-| `list_courses` | Current courses (or all with `includePast`) and their ids | `core_enrol_get_users_courses` |
-| `get_upcoming_deadlines` | The Timeline: what's due in the next N days, soonest first | `core_calendar_get_action_events_by_timesort` |
-| `get_calendar_events` | Course, group, site and personal events in a window | `core_calendar_get_calendar_events` |
-| `list_assignments` | Assignments with open, due and cut-off dates and instructions | `mod_assign_get_assignments` |
-| `get_assignment_status` | Submitted or not, grading status, grade and feedback | `mod_assign_get_submission_status` |
-| `get_course_contents` | Sections, activities and file names | `core_course_get_contents` |
-| `get_grades` | Course totals, or every grade item in one course | `gradereport_overview_get_course_grades`, `gradereport_user_get_grade_items` |
-| `get_course_announcements` | Latest posts in a course's Announcements forum | `mod_forum_get_forums_by_courses`, `mod_forum_get_forum_discussions` |
+| `moodle_get_profile` | Your name, user id, site and version (connection check) | `core_webservice_get_site_info` |
+| `moodle_list_courses` | Current courses (or all with `includePast`) and their ids | `core_enrol_get_users_courses` |
+| `moodle_get_upcoming_deadlines` | The Timeline: what's due in the next N days, soonest first | `core_calendar_get_action_events_by_timesort` |
+| `moodle_get_calendar_events` | Course, group, site and personal events in a window | `core_calendar_get_calendar_events` |
+| `moodle_list_assignments` | Assignments with open, due and cut-off dates and instructions | `mod_assign_get_assignments` |
+| `moodle_get_assignment_status` | Submitted or not, grading status, grade and feedback | `mod_assign_get_submission_status` |
+| `moodle_get_course_contents` | Sections, activities and file names | `core_course_get_contents` |
+| `moodle_get_grades` | Course totals, or every grade item in one course | `gradereport_overview_get_course_grades`, `gradereport_user_get_grade_items` |
+| `moodle_get_course_announcements` | Latest posts in a course's Announcements forum | `mod_forum_get_forums_by_courses`, `mod_forum_get_forum_discussions` |
 
 > 🕒 Dates come back in Israel time with an offset (e.g. `2026-12-15T23:59:00+02:00`). Hebrew course names stay readable.
 
@@ -96,7 +96,7 @@ If `launch.php` says mobile services aren't enabled, the site doesn't give stude
 
 ### 📅 Option C: Calendar export only (no token)
 
-Moodle > Calendar > **Export calendar** > choose "All courses" and a time range > **Get calendar URL**. Put that URL in `Moodle__CalendarExportUrl`. With only this set, `get_upcoming_deadlines` and `get_calendar_events` work from the feed and the other tools explain that a token is needed. You can also set both: the token is used first.
+Moodle > Calendar > **Export calendar** > choose "All courses" and a time range > **Get calendar URL**. Put that URL in `Moodle__CalendarExportUrl`. With only this set, `moodle_get_upcoming_deadlines` and `moodle_get_calendar_events` work from the feed and the other tools explain that a token is needed. You can also set both: the token is used first.
 
 ### 🛡️ Keep the token safe
 
@@ -170,7 +170,7 @@ Test it with the MCP Inspector:
 npx @modelcontextprotocol/inspector
 ```
 
-Choose transport **Streamable HTTP**, URL `http://localhost:5000/mcp`, and add the header `Authorization: Bearer YOUR_ACCESS_KEY`. Call `get_profile` first.
+Choose transport **Streamable HTTP**, URL `http://localhost:5000/mcp`, and add the header `Authorization: Bearer YOUR_ACCESS_KEY`. Call `moodle_get_profile` first.
 
 ### ⚙️ Configuration
 

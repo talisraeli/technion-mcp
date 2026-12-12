@@ -70,8 +70,8 @@ builder.Services
     {
         options.ServerInfo = new() { Name = "technion-mcp", Version = "1.0.0" };
         options.ServerInstructions =
-            "Read-only access to the user's own Technion Moodle (list_courses, get_upcoming_deadlines, ...) GR++ CS grades site (grp_ tools) and the Technion grades site (grades_ tools). " +
-            "Start with list_courses (Moodle) grp_list_courses (GR++) or grades_list_courses (Technion grades site) to get course ids. " +
+            "Read-only access to the user's own Technion Moodle (moodle_list_courses, moodle_get_upcoming_deadlines, ...) GR++ CS grades site (grp_ tools) and the Technion grades site (grades_ tools). " +
+            "Start with moodle_list_courses (Moodle) grp_list_courses (GR++) or grades_list_courses (Technion grades site) to get course ids. " +
             "Dates are in the site's local time with an offset. Nothing here can submit, post or change anything.";
     })
     .WithHttpTransport(options => options.Stateless = true)

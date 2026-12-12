@@ -15,7 +15,7 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
 {
     private const long Day = 86_400;
 
-    [McpServerTool(Name = "get_profile", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "moodle_get_profile", ReadOnly = true, OpenWorld = false)]
     [Description("Who the Moodle token belongs to and which Moodle site it is. Use it to check the connection works.")]
     public Task<string> GetProfile(CancellationToken ct) => Run(async () =>
     {
@@ -32,7 +32,7 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
         };
     });
 
-    [McpServerTool(Name = "list_courses", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "moodle_list_courses", ReadOnly = true, OpenWorld = false)]
     [Description("Lists the courses the student is enrolled in, with ids to pass to the other tools. By default only current courses.")]
     public Task<string> ListCourses(
         [Description("Include courses whose end date has passed.")] bool includePast = false,
@@ -59,7 +59,7 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
             .ToList();
     });
 
-    [McpServerTool(Name = "get_upcoming_deadlines", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "moodle_get_upcoming_deadlines", ReadOnly = true, OpenWorld = false)]
     [Description("Upcoming things the student has to do (assignment due dates, quizzes closing, etc.), soonest first, across all courses. Same as Moodle's Timeline block.")]
     public Task<string> GetUpcomingDeadlines(
         [Description("How many days ahead to look. Default 14, max 120.")] int days = 14,
@@ -97,7 +97,7 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
         }).ToList();
     });
 
-    [McpServerTool(Name = "get_calendar_events", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "moodle_get_calendar_events", ReadOnly = true, OpenWorld = false)]
     [Description("Calendar events (course, group, site and personal events) in a time window. Uses the iCal export if no token is configured.")]
     public Task<string> GetCalendarEvents(
         [Description("Days ahead to include. Default 14, max 180.")] int daysAhead = 14,
@@ -137,10 +137,10 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
             }).ToList();
     });
 
-    [McpServerTool(Name = "list_assignments", ReadOnly = true, OpenWorld = false)]
-    [Description("Assignments with due dates and instructions, for one course or all courses. Use get_assignment_status for whether one is submitted and graded.")]
+    [McpServerTool(Name = "moodle_list_assignments", ReadOnly = true, OpenWorld = false)]
+    [Description("Assignments with due dates and instructions, for one course or all courses. Use moodle_get_assignment_status for whether one is submitted and graded.")]
     public Task<string> ListAssignments(
-        [Description("Course id from list_courses. Leave empty for all courses.")] int? courseId = null,
+        [Description("Course id from moodle_list_courses. Leave empty for all courses.")] int? courseId = null,
         [Description("Only assignments that are still due (or have no due date). Default true.")] bool onlyUpcoming = true,
         CancellationToken ct = default) => Run(async () =>
     {
@@ -166,10 +166,10 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
             }).ToList();
     });
 
-    [McpServerTool(Name = "get_assignment_status", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "moodle_get_assignment_status", ReadOnly = true, OpenWorld = false)]
     [Description("Whether the student submitted an assignment, its grading status, and the grade and feedback if released.")]
     public Task<string> GetAssignmentStatus(
-        [Description("assignmentId from list_assignments (not the course module id).")] int assignmentId,
+        [Description("assignmentId from moodle_list_assignments (not the course module id).")] int assignmentId,
         CancellationToken ct = default) => Run(async () =>
     {
         var s = await moodle.CallAsync("mod_assign_get_submission_status", [Arg("assignid", assignmentId)], ct);
@@ -193,10 +193,10 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
         };
     });
 
-    [McpServerTool(Name = "get_course_contents", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "moodle_get_course_contents", ReadOnly = true, OpenWorld = false)]
     [Description("A course's sections and activities: lectures, tutorials, files, links, assignments and quizzes, with file names and dates.")]
     public Task<string> GetCourseContents(
-        [Description("Course id from list_courses.")] int courseId,
+        [Description("Course id from moodle_list_courses.")] int courseId,
         CancellationToken ct = default) => Run(async () =>
     {
         var sections = await moodle.CallAsync("core_course_get_contents", [Arg("courseid", courseId)], ct);
@@ -219,10 +219,10 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
             }).ToList();
     });
 
-    [McpServerTool(Name = "get_grades", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "moodle_get_grades", ReadOnly = true, OpenWorld = false)]
     [Description("Grades. Without a course id: the course total for every course. With a course id: each graded item in that course with grade, range and feedback.")]
     public Task<string> GetGrades(
-        [Description("Course id from list_courses. Leave empty for course totals across all courses.")] int? courseId = null,
+        [Description("Course id from moodle_list_courses. Leave empty for course totals across all courses.")] int? courseId = null,
         CancellationToken ct = default) => Run<object>(async () =>
     {
         var userId = await moodle.GetUserIdAsync(ct);
@@ -256,10 +256,10 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
         }).ToList();
     });
 
-    [McpServerTool(Name = "get_course_announcements", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "moodle_get_course_announcements", ReadOnly = true, OpenWorld = false)]
     [Description("Latest posts in a course's Announcements forum (staff news such as room changes, deadline extensions and exam info).")]
     public Task<string> GetCourseAnnouncements(
-        [Description("Course id from list_courses.")] int courseId,
+        [Description("Course id from moodle_list_courses.")] int courseId,
         [Description("How many posts. Default 5, max 25.")] int count = 5,
         CancellationToken ct = default) => Run<object>(async () =>
     {
