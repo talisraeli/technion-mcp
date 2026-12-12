@@ -1,0 +1,173 @@
+# moodle-mcp: Technion Moodle for Claude
+
+![.NET 11](https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&logoColor=white)
+![C# 15](https://img.shields.io/badge/C%23-15-239120?logo=csharp&logoColor=white)
+![MCP](https://img.shields.io/badge/MCP-server-black)
+![Read-only](https://img.shields.io/badge/Moodle-read--only-blue)
+
+A small ASP.NET Core MCP server (C#, .NET 11, official `ModelContextProtocol.AspNetCore` SDK) that lets Claude **read** your own Moodle: courses, deadlines, assignments, course files, grades, calendar and announcements. It never submits, posts or changes anything.
+
+| Tool | What it returns | Moodle function |
+|---|---|---|
+| `get_profile` | Your name, user id, site and version (connection check) | `core_webservice_get_site_info` |
+| `list_courses` | Current courses (or all with `includePast`) and their ids | `core_enrol_get_users_courses` |
+| `get_upcoming_deadlines` | The Timeline: what's due in the next N days, soonest first | `core_calendar_get_action_events_by_timesort` |
+| `get_calendar_events` | Course, group, site and personal events in a window | `core_calendar_get_calendar_events` |
+| `list_assignments` | Assignments with open, due and cut-off dates and instructions | `mod_assign_get_assignments` |
+| `get_assignment_status` | Submitted or not, grading status, grade and feedback | `mod_assign_get_submission_status` |
+| `get_course_contents` | Sections, activities and file names | `core_course_get_contents` |
+| `get_grades` | Course totals, or every grade item in one course | `gradereport_overview_get_course_grades`, `gradereport_user_get_grade_items` |
+| `get_course_announcements` | Latest posts in a course's Announcements forum | `mod_forum_get_forums_by_courses`, `mod_forum_get_forum_discussions` |
+
+Dates come back in Israel time with an offset (e.g. `2026-12-15T23:59:00+02:00`). Hebrew course names stay readable.
+
+---
+
+## 1. Get your Moodle token
+
+The server talks to Moodle's web service API with a personal token, the same kind the official Moodle app uses (service `moodle_mobile_app`). Technion Moodle signs you in with your Technion account (SSO), so the username/password route (`login/token.php`) won't work. Try these in order.
+
+> This year's site is `https://moodle26.technion.ac.il` (Moodle תשפ״ז).
+
+### Option A: Security keys page (fastest)
+
+1. Sign in to Moodle in your browser.
+2. Open `https://moodle26.technion.ac.il/user/managetoken.php` (profile menu > Preferences > Security keys).
+3. If there's a row for **Moodle mobile web service**, copy its key. That's your token.
+
+The row often appears only after you've signed in once with the Moodle app on your phone. If the page is empty or missing, use option B.
+
+### Option B: The app's SSO sign-in link
+
+This is the exact flow the Moodle app uses, done in a desktop browser.
+
+1. Sign in to Moodle in Chrome or Edge.
+2. Open DevTools (F12) on the **Console** tab, keep it open, and in the same tab go to:
+
+   ```
+   https://moodle26.technion.ac.il/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=12345&urlscheme=moodlemobile
+   ```
+
+3. Moodle redirects to `moodlemobile://token=...`. The browser can't open that, so the Console shows an error like `Failed to launch 'moodlemobile://token=SGVsbG8...'`. (Or find it on the **Network** tab: the `launch.php` response's `Location` header.)
+4. Copy the whole `moodlemobile://token=...` link and decode it:
+
+   ```bash
+   dotnet run --project src -- decode-token "moodlemobile://token=PASTE_HERE"
+   ```
+
+   It prints the token. (The link is base64 of `signature:::token:::privatetoken`; only the middle part is needed.) A valid token is 32 hex characters. If yours is much longer or starts with `moodlemobile://`, you stored the link instead of the decoded token, and Moodle will answer `invalidtoken`.
+
+If `launch.php` says mobile services aren't enabled, the site doesn't give students tokens. Use option C.
+
+### Option C: Calendar export only (no token)
+
+Moodle > Calendar > **Export calendar** > choose "All courses" and a time range > **Get calendar URL**. Put that URL in `Moodle__CalendarExportUrl`. With only this set, `get_upcoming_deadlines` and `get_calendar_events` work from the feed and the other tools explain that a token is needed. You can also set both: the token is used first.
+
+### Keep the token safe
+
+The token can do everything the Moodle app can do as you, including submitting work. This server only calls read functions, but treat the token like a password: never commit it. To revoke it, press **Reset** next to it on the Security keys page. Tokens can also expire (the site decides how long), and then tools answer `invalidtoken`; get a new one the same way.
+
+---
+
+## 2. Run it locally
+
+You need the .NET 11 SDK or newer (the project targets `net11.0`).
+
+```bash
+cd src
+dotnet user-secrets set "Moodle:Token" "YOUR_TOKEN"
+dotnet user-secrets set "Mcp:AccessKey" "$(dotnet run -- new-key)"
+dotnet run -- --environment Development --urls http://localhost:5000
+```
+
+Keep the `--` before `--environment`. Without it, `dotnet run` does not pass the flag to the app, which then starts in Production, skips user secrets and fails with "Set Moodle__Token". Setting `ASPNETCORE_ENVIRONMENT=Development` instead also works.
+
+`Moodle:BaseUrl` already defaults to `https://moodle26.technion.ac.il` in `appsettings.json`. The server refuses to start without an access key of 24+ characters, a base URL, and either a token or a calendar URL.
+
+Test it with the MCP Inspector:
+
+```bash
+npx @modelcontextprotocol/inspector
+```
+
+Choose transport **Streamable HTTP**, URL `http://localhost:5000/mcp`, and add the header `Authorization: Bearer YOUR_ACCESS_KEY`. Call `get_profile` first.
+
+### Configuration
+
+| Setting | Env var | Notes |
+|---|---|---|
+| `Moodle:BaseUrl` | `Moodle__BaseUrl` | e.g. `https://moodle26.technion.ac.il` |
+| `Moodle:Token` | `Moodle__Token` | Secret |
+| `Moodle:CalendarExportUrl` | `Moodle__CalendarExportUrl` | Optional, secret (it has a key in it) |
+| `Moodle:TimeZone` | `Moodle__TimeZone` | Default `Asia/Jerusalem` |
+| `Mcp:AccessKey` | `Mcp__AccessKey` | Secret, 24+ chars. `dotnet run -- new-key` makes one |
+
+---
+
+## 3. How the endpoint is protected
+
+Everything except `/health` answers **404** unless the request carries the access key, in one of two ways:
+
+- `POST /mcp` with `Authorization: Bearer {AccessKey}`, for the Inspector, Claude Code and scripts.
+- `POST /k/{AccessKey}/mcp`, for Claude's custom connectors, which take only a URL.
+
+The second form puts the key in the URL, so treat that URL as the secret. To rotate it, set a new `Mcp__AccessKey` and update the connector. A proper OAuth login would be the next step if you ever share this with other people; for a single-user server the secret URL is the usual approach.
+
+---
+
+## 4. Deploy to Azure Container Apps
+
+Claude connects from the internet, so the server needs a public `https` address. Container Apps gives you one, scales to zero, and its free monthly grant easily covers one person's use.
+
+```bash
+az login
+az group create -n moodle-mcp-rg -l israelcentral
+
+# Builds the Dockerfile in the cloud and creates the app with public HTTPS ingress
+az containerapp up -n moodle-mcp -g moodle-mcp-rg -l israelcentral \
+  --source . --ingress external --target-port 8080
+
+# Store secrets as Container Apps secrets, then point env vars at them
+az containerapp secret set -n moodle-mcp -g moodle-mcp-rg \
+  --secrets moodle-token=YOUR_TOKEN access-key=YOUR_ACCESS_KEY
+az containerapp update -n moodle-mcp -g moodle-mcp-rg --set-env-vars \
+  Moodle__BaseUrl=https://moodle26.technion.ac.il \
+  Moodle__Token=secretref:moodle-token \
+  Mcp__AccessKey=secretref:access-key
+
+# Your address
+az containerapp show -n moodle-mcp -g moodle-mcp-rg --query properties.configuration.ingress.fqdn -o tsv
+```
+
+Check it: `curl https://YOUR_FQDN/health` should print `"ok"`. The Israel Central region is a suggestion: if Moodle ever refuses requests from abroad, a server in Israel avoids that.
+
+Azure App Service works too (Linux, .NET 11, set the same settings as app settings). Any Docker host works with the included `Dockerfile` (`docker build -t moodle-mcp . && docker run -p 8080:8080 -e ... moodle-mcp`).
+
+---
+
+## 5. Add it to Claude
+
+1. In Claude, open **Settings > Plugins** (or **Connections**, or **Connectors** on claude.ai) and choose **Add custom connector**.
+2. Name: `Technion Moodle`.
+3. URL: `https://YOUR_FQDN/k/YOUR_ACCESS_KEY/mcp`
+4. Leave the OAuth fields empty and save.
+
+Then ask something like "what's due this week on Moodle?" or "what did the TA announce in Data Structures?".
+
+---
+
+## Project layout
+
+```
+src/
+  Program.cs                 config checks, DI, MCP over stateless Streamable HTTP
+  AccessKeyMiddleware.cs     bearer or key-in-path check, 404 otherwise
+  TokenTools.cs              `decode-token` and `new-key` commands
+  Moodle/MoodleClient.cs     REST calls to webservice/rest/server.php, error mapping
+  Moodle/CalendarFeedClient.cs  iCal export reader (no-token fallback)
+  Moodle/TimeFormat.cs       unix time to local ISO, HTML to plain text
+  Tools/MoodleTools.cs       the nine MCP tools
+Dockerfile
+```
+
+Ideas for later: read the text of lecture PDFs (e.g. with PdfPig), quiz attempts (`mod_quiz_get_user_attempts`), and a cache so repeated calls don't hit Moodle every time.

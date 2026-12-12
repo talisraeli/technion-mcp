@@ -1,0 +1,57 @@
+using System.Text.RegularExpressions;
+
+using Microsoft.Extensions.Options;
+
+namespace MoodleMcp.Moodle;
+
+/// <summary>Turns Moodle's unix timestamps and HTML into text a model reads well.</summary>
+public sealed partial class TimeFormat(IOptions<MoodleOptions> options)
+{
+    private readonly TimeZoneInfo zone = FindZone(options.Value.TimeZone);
+
+    public DateTimeOffset Now => TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone);
+
+    /// <summary>Strips tags and collapses whitespace; cuts long text so tool answers stay small.</summary>
+    public static string? PlainText(string? html, int maxLength = 600)
+    {
+        if (string.IsNullOrWhiteSpace(html))
+        {
+            return null;
+        }
+
+        var text = System.Net.WebUtility.HtmlDecode(TagRegex().Replace(html, " "));
+        text = SpaceRegex().Replace(text, " ").Trim();
+        return text.Length == 0 ? null : text.Length <= maxLength ? text : text[..maxLength] + "…";
+    }
+
+    /// <summary>ISO 8601 with the local offset, e.g. 2026-12-14T23:59:00+02:00. Null for 0 (Moodle's "not set").</summary>
+    public string? FromUnix(long? seconds)
+    {
+        if (seconds is null or <= 0)
+        {
+            return null;
+        }
+
+        var local = TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeSeconds(seconds.Value), zone);
+        return local.ToString("yyyy-MM-dd'T'HH:mm:sszzz");
+    }
+
+    public string? FromUtc(DateTimeOffset? value) =>
+        value is null ? null : TimeZoneInfo.ConvertTime(value.Value, zone).ToString("yyyy-MM-dd'T'HH:mm:sszzz");
+
+    private static TimeZoneInfo FindZone(string id)
+    {
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(id);
+        }
+        catch (Exception)
+        {
+            return TimeZoneInfo.Utc;
+        }
+    }
+
+    [GeneratedRegex("<[^>]+>")] private static partial Regex TagRegex();
+
+    [GeneratedRegex(@"\s+")] private static partial Regex SpaceRegex();
+}
