@@ -14,8 +14,8 @@ public sealed partial class GradesPlusTools(GradesPlusClient gr, TimeFormat time
 {
     private const string SemesterHelp = "GR++ semester code (year + 01 winter, 02 spring, 03 summer, e.g. 202601 = winter 2026-27). Default: the current semester.";
 
-    [McpServerTool(Name = "gr_list_courses", ReadOnly = true, OpenWorld = false)]
-    [Description("GR++ (Technion CS grades site): the CS courses the student is registered to in a semester, with the 8-digit course numbers other gr_ tools need.")]
+    [McpServerTool(Name = "grp_list_courses", ReadOnly = true, OpenWorld = false)]
+    [Description("GR++ (Technion CS grades site): the CS courses the student is registered to in a semester, with the 8-digit course numbers other grp_ tools need.")]
     public Task<string> ListCourses(
         [Description(SemesterHelp)] string? semester = null,
         CancellationToken ct = default) => ToolRunner.Run(async () =>
@@ -25,7 +25,7 @@ public sealed partial class GradesPlusTools(GradesPlusClient gr, TimeFormat time
         return GradesPlusParser.ParseCourses(html).Select(c => new { courseId = c.Id, name = c.Name, semester = c.Semester }).ToList();
     });
 
-    [McpServerTool(Name = "gr_get_homeworks", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "grp_get_homeworks", ReadOnly = true, OpenWorld = false)]
     [Description("GR++: homework assignments across the student's CS courses with due dates (soonest first), attached file names and how many classmates marked them done. Hides past-due ones unless includePast is true.")]
     public Task<string> GetHomeworks(
         [Description(SemesterHelp)] string? semester = null,
@@ -50,7 +50,7 @@ public sealed partial class GradesPlusTools(GradesPlusClient gr, TimeFormat time
             .ToList();
     });
 
-    [McpServerTool(Name = "gr_get_exams", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "grp_get_exams", ReadOnly = true, OpenWorld = false)]
     [Description("GR++: exam dates (moed A/B) for the student's CS courses in a semester, plus when grades are due and when they were published.")]
     public Task<string> GetExams(
         [Description(SemesterHelp)] string? semester = null,
@@ -72,7 +72,7 @@ public sealed partial class GradesPlusTools(GradesPlusClient gr, TimeFormat time
             .ToList();
     });
 
-    [McpServerTool(Name = "gr_get_grades", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "grp_get_grades", ReadOnly = true, OpenWorld = false)]
     [Description("GR++: the student's published grades per CS course (homework, midterm, finals), each next to the course average. An empty list means nothing is published yet.")]
     public Task<string> GetGrades(
         [Description(SemesterHelp)] string? semester = null,
@@ -90,17 +90,17 @@ public sealed partial class GradesPlusTools(GradesPlusClient gr, TimeFormat time
             .ToList();
     });
 
-    [McpServerTool(Name = "gr_get_announcements", ReadOnly = true, OpenWorld = false)]
+    [McpServerTool(Name = "grp_get_announcements", ReadOnly = true, OpenWorld = false)]
     [Description("GR++: latest staff announcements of one CS course, newest first.")]
     public Task<string> GetAnnouncements(
-        [Description("8-digit course number from gr_list_courses, e.g. 01234568.")] string courseId,
+        [Description("8-digit course number from grp_list_courses, e.g. 01234568.")] string courseId,
         [Description(SemesterHelp)] string? semester = null,
         [Description("How many announcements. Default 10, max 30.")] int limit = 10,
         CancellationToken ct = default) => ToolRunner.Run(async () =>
     {
         if (!CourseIdRegex().IsMatch(courseId ?? string.Empty))
         {
-            throw new GradesPlusException("courseId must be an 8-digit course number like 01234568 (see gr_list_courses).");
+            throw new GradesPlusException("courseId must be an 8-digit course number like 01234568 (see grp_list_courses).");
         }
 
         var sem = Semester.Normalize(semester, time.Now.DateTime);

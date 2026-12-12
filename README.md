@@ -113,11 +113,11 @@ The same server can also read [GR++](https://grades.cs.technion.ac.il/): homewor
 
 | Tool | What it returns |
 |---|---|
-| `gr_list_courses` | CS courses you're registered to in a semester (with 8-digit course numbers) |
-| `gr_get_homeworks` | Assignments, soonest due first, with file names and how many classmates marked them done |
-| `gr_get_exams` | Exam dates (moed A/B), when grades are due and when they were published |
-| `gr_get_grades` | Your published grades per course, next to the course average |
-| `gr_get_announcements` | Latest staff announcements of one course |
+| `grp_list_courses` | CS courses you're registered to in a semester (with 8-digit course numbers) |
+| `grp_get_homeworks` | Assignments, soonest due first, with file names and how many classmates marked them done |
+| `grp_get_exams` | Exam dates (moed A/B), when grades are due and when they were published |
+| `grp_get_grades` | Your published grades per course, next to the course average |
+| `grp_get_announcements` | Latest staff announcements of one course |
 
 Set `GradesPlus__Username` and `GradesPlus__Password` (your Technion account; both are secrets, use user-secrets or Container Apps secrets). Semesters are codes: academic start year plus `01` winter, `02` spring, `03` summer (`202601` = winter 2026-27). The default is the current one. After a rejected login the server waits 5 minutes before trying again, so a wrong password can't lock your account.
 
