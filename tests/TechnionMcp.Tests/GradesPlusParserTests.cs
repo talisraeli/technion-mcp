@@ -9,13 +9,13 @@ public sealed class GradesPlusParserTests
     {
         var hw = GradesPlusParser.ParseHomeworks(Fixture("homeworks.html"));
 
-        Assert.That(hw, Has.Count.EqualTo(3));
+        Assert.That(hw, Has.Count.EqualTo(7));
         var first = hw[0];
-        Assert.That(first.CourseId, Is.EqualTo("01234569"));
-        Assert.That(first.CourseName, Is.EqualTo("קורס לדוגמה ז"));
+        Assert.That(first.CourseId, Is.EqualTo("02340292"));
+        Assert.That(first.CourseName, Is.EqualTo("לוגיקה למדעי המחשב"));
         Assert.That(first.Due, Is.EqualTo(new DateTime(2026, 11, 24, 23, 59, 0)));
         Assert.That(first.Title, Is.EqualTo("HW1"));
-        Assert.That(first.Files, Is.EqualTo(new[] { "logic-hw1.pdf" }));
+        Assert.That(first.Files, Is.EqualTo(new[] { "logic-winter20262027-hw1.pdf", "logic-winter20262027-hw1-sol.pdf" }));
         Assert.That(first.StudentsDone, Is.EqualTo(14));
     }
 
@@ -24,10 +24,28 @@ public sealed class GradesPlusParserTests
     {
         var hw = GradesPlusParser.ParseHomeworks(Fixture("homeworks.html"));
 
-        Assert.That(hw[1].Files, Is.Empty);
-        Assert.That(hw[1].StudentsDone, Is.EqualTo(0));
-        Assert.That(hw[2].Due, Is.Null);
-        Assert.That(hw[2].Files, Is.EqualTo(new[] { "winter_26_Dry_1.pdf", "solution.pdf" }));
+        Assert.That(hw[3].Title, Is.EqualTo("HW4"));
+        Assert.That(hw[3].Files, Is.Empty);
+        Assert.That(hw[3].StudentsDone, Is.EqualTo(0));
+        Assert.That(hw[5].CourseId, Is.EqualTo("02340218"));
+        Assert.That(hw[5].Due, Is.Null);
+        Assert.That(hw[5].Files, Is.EqualTo(new[] { "winter_26_Dry_1.pdf", "פתרון_תרגיל_1_במבני_נתונים.pdf" }));
+    }
+
+    [Test]
+    public void Homeworks_AlsoAcceptACourseColumnNamedKurs()
+    {
+        const string html = """
+            <table>
+              <tr><th>קורס</th><th>מועד הגשה</th><th>תרגיל</th></tr>
+              <tr><td>01234569 - קורס לדוגמה</td><td>24/11/2026 23:59</td><td>HW1</td></tr>
+            </table>
+            """;
+
+        var hw = GradesPlusParser.ParseHomeworks(html);
+
+        Assert.That(hw, Has.Count.EqualTo(1));
+        Assert.That(hw[0].CourseId, Is.EqualTo("01234569"));
     }
 
     [Test]
@@ -39,18 +57,32 @@ public sealed class GradesPlusParserTests
     }
 
     [Test]
-    public void Exams_AreParsedByHeaderAndIgnoreTheNotesTable()
+    public void Exams_AreParsedByHeaderAndIgnoreTheHomeworkTable()
     {
         var exams = GradesPlusParser.ParseExams(Fixture("homeworks.html"));
 
-        Assert.That(exams, Has.Count.EqualTo(2));
-        Assert.That(exams[0].CourseId, Is.EqualTo("01234568"));
-        Assert.That(exams[0].CourseName, Is.EqualTo("קורס לדוגמה ו"));
+        Assert.That(exams, Has.Count.EqualTo(4));
+        Assert.That(exams[0].CourseId, Is.EqualTo("02340218"));
+        Assert.That(exams[0].CourseName, Is.EqualTo("מבני נתונים 1"));
         Assert.That(exams[0].Moed, Is.EqualTo("מועד א'"));
         Assert.That(exams[0].Date, Is.EqualTo(new DateTime(2027, 2, 7)));
         Assert.That(exams[0].GradesDueBy, Is.EqualTo(new DateTime(2027, 2, 17)));
-        Assert.That(exams[0].GradesPublished, Is.Null);
-        Assert.That(exams[1].GradesPublished, Is.EqualTo(new DateTime(2027, 3, 30)));
+        Assert.That(exams.All(e => e.GradesPublished is null), Is.True);
+    }
+
+    [Test]
+    public void Exams_ReadThePublishedDateWhenThereIsOne()
+    {
+        const string html = """
+            <table>
+              <tr><th>מקצוע</th><th>שם המקצוע</th><th>מועד</th><th>תאריך מבחן</th><th>תאריך נדרש לפרסום ציונים לסטודנטים</th><th>תאריך פרסום לסטודנטים</th></tr>
+              <tr><td>01234569</td><td>קורס לדוגמה</td><td>מועד ב'</td><td>21/03/2027</td><td>31/03/2027</td><td>30/03/2027</td></tr>
+            </table>
+            """;
+
+        var exams = GradesPlusParser.ParseExams(html);
+
+        Assert.That(exams[0].GradesPublished, Is.EqualTo(new DateTime(2027, 3, 30)));
     }
 
     [TestCase("")]
@@ -70,8 +102,8 @@ public sealed class GradesPlusParserTests
         var courses = GradesPlusParser.ParseCourses(Fixture("homeworks.html"));
 
         Assert.That(courses, Has.Count.EqualTo(2));
-        Assert.That(courses[0], Is.EqualTo(new CourseRef("01234568", "קורס לדוגמה ו", "202601")));
-        Assert.That(courses[1].Id, Is.EqualTo("01234569"));
+        Assert.That(courses[0], Is.EqualTo(new CourseRef("02340218", "מבני נתונים 1", "202601")));
+        Assert.That(courses[1].Id, Is.EqualTo("02340292"));
     }
 
     [Test]
