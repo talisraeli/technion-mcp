@@ -46,7 +46,9 @@ public static partial class GradesPlusParser
             var header = HeaderOf(table);
             var due = header.IndexOf("מועד הגשה");
             var title = header.IndexOf("תרגיל");
-            var course = header.IndexOf("קורס");
+
+            // GR++ calls the column "מספר המקצוע"; "קורס" is still accepted in case a page uses the shorter name.
+            var course = header.FindIndex(h => h is "מספר המקצוע" or "קורס");
             if (due < 0 || title < 0 || course < 0)
             {
                 continue;
