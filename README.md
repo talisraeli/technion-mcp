@@ -227,6 +227,46 @@ az containerapp show -n technion-mcp -g technion-mcp-rg --query properties.confi
 
 Check it: `curl https://YOUR_FQDN/health` should print `"ok"`. The Israel Central region is a suggestion: if Moodle ever refuses requests from abroad, a server in Israel avoids that.
 
+### 🔁 Deploy on every push to main (GitHub Actions)
+
+After the first `az containerapp up`, CI can ship each push to `main` for you: the `deploy` job in `.github/workflows/ci.yml` runs after build, tests and the image build pass, pushes the image to your Azure Container Registry tagged with the commit SHA, points the container app at it, and checks `/health`. It signs in to Azure with OpenID Connect, so no Azure password is stored in GitHub. Until the variables below are set, the job is skipped.
+
+One-time setup (names match the commands above; use your own):
+
+```bash
+# The registry `az containerapp up` created for you
+ACR=$(az acr list -g technion-mcp-rg --query "[0].name" -o tsv)
+
+# An identity for GitHub Actions, trusted only for pushes to main of this repo
+APP_ID=$(az ad app create --display-name technion-mcp-github --query appId -o tsv)
+az ad sp create --id "$APP_ID"
+az ad app federated-credential create --id "$APP_ID" --parameters '{
+  "name": "github-main",
+  "issuer": "https://token.actions.githubusercontent.com",
+  "subject": "repo:talisraeli/technion-mcp:ref:refs/heads/main",
+  "audiences": ["api://AzureADTokenExchange"]
+}'
+
+# Least access: push images, update the app
+RG_ID=$(az group show -n technion-mcp-rg --query id -o tsv)
+ACR_ID=$(az acr show -n "$ACR" --query id -o tsv)
+az role assignment create --assignee "$APP_ID" --role AcrPush --scope "$ACR_ID"
+az role assignment create --assignee "$APP_ID" --role "Container Apps Contributor" --scope "$RG_ID"
+```
+
+Then in GitHub, **Settings > Secrets and variables > Actions**:
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `AZURE_CLIENT_ID` | `$APP_ID` from above |
+| Secret | `AZURE_TENANT_ID` | `az account show --query tenantId -o tsv` |
+| Secret | `AZURE_SUBSCRIPTION_ID` | `az account show --query id -o tsv` |
+| Variable | `AZURE_CONTAINER_APP` | e.g. `technion-mcp` |
+| Variable | `AZURE_RESOURCE_GROUP` | e.g. `technion-mcp-rg` |
+| Variable | `AZURE_ACR_NAME` | `$ACR` from above (name only, without `.azurecr.io`) |
+
+The app's secrets and env vars (`Moodle__Token`, `Mcp__AccessKey` and so on) stay in Container Apps; a deploy only changes the image.
+
 Azure App Service works too (Linux, .NET 11, set the same settings as app settings). Any Docker host works with the included `Dockerfile` (`docker build -t technion-mcp . && docker run -p 8080:8080 -e ... technion-mcp`).
 
 ---
