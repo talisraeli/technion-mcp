@@ -63,7 +63,8 @@ jobs:
       - name: Build and push image
         run: |
           az acr login --name "$ACR"
-          LOGIN_SERVER=$(az acr show --name "$ACR" --query loginServer -o tsv)
+          # AcrPush can push but can't read the registry resource, so don't az acr show it
+          LOGIN_SERVER="$ACR.azurecr.io"
           IMAGE="$LOGIN_SERVER/technion-mcp:${GITHUB_SHA}"
           docker build -t "$IMAGE" .
           docker push "$IMAGE"
