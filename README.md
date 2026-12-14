@@ -207,10 +207,10 @@ Claude connects from the internet, so the server needs a public `https` address.
 
 ```bash
 az login
-az group create -n technion-mcp-rg -l israelcentral
+az group create -n technion-mcp-rg -l germanywestcentral
 
 # Builds the Dockerfile in the cloud and creates the app with public HTTPS ingress
-az containerapp up -n technion-mcp -g technion-mcp-rg -l israelcentral \
+az containerapp up -n technion-mcp -g technion-mcp-rg -l germanywestcentral \
   --source . --ingress external --target-port 8080
 
 # Store secrets as Container Apps secrets, then point env vars at them
@@ -225,7 +225,7 @@ az containerapp update -n technion-mcp -g technion-mcp-rg --set-env-vars \
 az containerapp show -n technion-mcp -g technion-mcp-rg --query properties.configuration.ingress.fqdn -o tsv
 ```
 
-Check it: `curl https://YOUR_FQDN/health` should print `"ok"`. The Israel Central region is a suggestion: if Moodle ever refuses requests from abroad, a server in Israel avoids that.
+Check it: `curl https://YOUR_FQDN/health` should print `"ok"`. Container Apps isn't offered in Israel Central, so these commands use Germany West Central. Any region that offers Container Apps works.
 
 ### 🔁 Deploy on every push to main (GitHub Actions)
 
@@ -237,22 +237,28 @@ One-time setup (names match the commands above; use your own):
 # The registry `az containerapp up` created for you
 ACR=$(az acr list -g technion-mcp-rg --query "[0].name" -o tsv)
 
-# An identity for GitHub Actions, trusted only for pushes to main of this repo
+# An identity for GitHub Actions, trusted only for pushes to main of this repo.
+# GitHub puts the owner's and repo's numeric ids in the token subject
+# (repo:owner@OWNER_ID/repo@REPO_ID:...), so a recreated repo with the same name can't match.
+OWNER_ID=$(gh api repos/talisraeli/technion-mcp --jq .owner.id)
+REPO_ID=$(gh api repos/talisraeli/technion-mcp --jq .id)
 APP_ID=$(az ad app create --display-name technion-mcp-github --query appId -o tsv)
 az ad sp create --id "$APP_ID"
-az ad app federated-credential create --id "$APP_ID" --parameters '{
-  "name": "github-main",
-  "issuer": "https://token.actions.githubusercontent.com",
-  "subject": "repo:talisraeli/technion-mcp:ref:refs/heads/main",
-  "audiences": ["api://AzureADTokenExchange"]
-}'
+az ad app federated-credential create --id "$APP_ID" --parameters "{
+  \"name\": \"github-main\",
+  \"issuer\": \"https://token.actions.githubusercontent.com\",
+  \"subject\": \"repo:talisraeli@$OWNER_ID/technion-mcp@$REPO_ID:ref:refs/heads/main\",
+  \"audiences\": [\"api://AzureADTokenExchange\"]
+}"
 
-# Least access: push images, update the app
-RG_ID=$(az group show -n technion-mcp-rg --query id -o tsv)
+# Least access: push images to the registry, update this one app
 ACR_ID=$(az acr show -n "$ACR" --query id -o tsv)
+CA_ID=$(az containerapp show -n technion-mcp -g technion-mcp-rg --query id -o tsv)
 az role assignment create --assignee "$APP_ID" --role AcrPush --scope "$ACR_ID"
-az role assignment create --assignee "$APP_ID" --role "Container Apps Contributor" --scope "$RG_ID"
+az role assignment create --assignee "$APP_ID" --role Contributor --scope "$CA_ID"
 ```
+
+In the portal, the federated credential's **GitHub Actions deploying Azure resources** scenario asks for the same Organization ID and Repository ID. Contributor is scoped to the container app alone: the built-in Container Apps Contributor role can't read the app itself (it has `containerApps/*/read` but not `containerApps/read`), so `az containerapp update` reports that the app doesn't exist.
 
 Then in GitHub, **Settings > Secrets and variables > Actions**:
 
