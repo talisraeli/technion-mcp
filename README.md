@@ -207,10 +207,10 @@ Claude connects from the internet, so the server needs a public `https` address.
 
 ```bash
 az login
-az group create -n technion-mcp-rg -l israelcentral
+az group create -n technion-mcp-rg -l germanywestcentral
 
 # Builds the Dockerfile in the cloud and creates the app with public HTTPS ingress
-az containerapp up -n technion-mcp -g technion-mcp-rg -l israelcentral \
+az containerapp up -n technion-mcp -g technion-mcp-rg -l germanywestcentral \
   --source . --ingress external --target-port 8080
 
 # Store secrets as Container Apps secrets, then point env vars at them
@@ -225,7 +225,7 @@ az containerapp update -n technion-mcp -g technion-mcp-rg --set-env-vars \
 az containerapp show -n technion-mcp -g technion-mcp-rg --query properties.configuration.ingress.fqdn -o tsv
 ```
 
-Check it: `curl https://YOUR_FQDN/health` should print `"ok"`. The Israel Central region is a suggestion: if Moodle ever refuses requests from abroad, a server in Israel avoids that.
+Check it: `curl https://YOUR_FQDN/health` should print `"ok"`. Container Apps isn't offered in Israel Central, so these commands use Germany West Central. Any region that offers Container Apps works.
 
 ### 🔁 Deploy on every push to main (GitHub Actions)
 
