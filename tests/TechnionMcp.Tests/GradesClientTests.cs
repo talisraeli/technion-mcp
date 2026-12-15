@@ -86,6 +86,21 @@ public sealed class GradesClientTests
     }
 
     [Test]
+    public async Task GetPage_ServerErrorOnSignIn_IsNotRemembered_SoTheNextCallLogsInAgain()
+    {
+        var site = new FakeSite { FailLoginWith = HttpStatusCode.ServiceUnavailable };
+        var client = Make(site);
+
+        var ex = (await Assert.ThrowsAsync<GradesException>(() => client.GetPageAsync("index.aspx")))!;
+        Assert.That(ex.Message, Does.Contain("503"));
+
+        site.FailLoginWith = null;
+        await client.GetPageAsync("index.aspx");
+
+        Assert.That(site.Logins, Is.EqualTo(2));
+    }
+
+    [Test]
     public async Task GetPage_WithoutCredentials_ExplainsWhatToConfigure_AndMakesNoRequest()
     {
         var site = new FakeSite();
@@ -187,6 +202,8 @@ public sealed class GradesClientTests
 
         public HttpStatusCode? FailPagesWith { get; set; }
 
+        public HttpStatusCode? FailLoginWith { get; set; }
+
         public void Expire()
         {
             lock (this.gate)
@@ -213,6 +230,11 @@ public sealed class GradesClientTests
             {
                 await Task.Delay(30, cancellationToken); // widen the race window for the parallel test
                 Interlocked.Increment(ref this.logins);
+                if (this.FailLoginWith is { } loginStatus)
+                {
+                    return new HttpResponseMessage(loginStatus);
+                }
+
                 if (this.RejectLogin)
                 {
                     return Html(LoginHtml);
