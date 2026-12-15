@@ -15,6 +15,11 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
 {
     private const long Day = 86_400;
 
+    /// <summary>Moodle's limit for core_calendar_get_action_events_by_timesort: limitnum must be 1 to 50.</summary>
+    private const int EventsPerPage = 50;
+
+    private const int MaxEventPages = 4;
+
     [McpServerTool(Name = "moodle_get_profile", ReadOnly = true, OpenWorld = false)]
     [Description("Who the Moodle token belongs to and which Moodle site it is. Use it to check the connection works.")]
     public Task<string> GetProfile(CancellationToken ct) => Run(async () =>
@@ -74,16 +79,8 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
             return await FeedWindow(from, to, ct);
         }
 
-        var result = await moodle.CallAsync(
-            "core_calendar_get_action_events_by_timesort",
-            [
-                Arg("timesortfrom", from),
-                Arg("timesortto", to),
-                Arg("limitnum", 50),
-            ],
-            ct);
-
-        return Json.Items(result?["events"]).Select(e => new
+        var (events, truncated) = await ActionEvents(from, to, ct);
+        var list = events.Select(e => new
         {
             name = Json.Str(e["activityname"]) ?? Json.Str(e["name"]),
             what = Json.Str(e["name"]),
@@ -95,6 +92,10 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
             actionNeeded = Json.Str(e["action"]?["name"]),
             url = Json.Str(e["url"]),
         }).ToList();
+
+        return truncated
+            ? new { events = list, truncated = true, note = $"Only the first {list.Count} items are listed. Ask for fewer days to see the rest." }
+            : (object)list;
     });
 
     [McpServerTool(Name = "moodle_get_calendar_events", ReadOnly = true, OpenWorld = false)]
@@ -293,6 +294,40 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
     private static bool EndsAfter(long? timestamp, long now) => (timestamp ?? 0) is 0 || timestamp >= now;
 
     private static Task<string> Run<T>(Func<Task<T>> body) => ToolRunner.Run(body);
+
+    /// <summary>
+    /// Moodle returns at most <see cref="EventsPerPage"/> action events per call, so this pages with aftereventid,
+    /// up to <see cref="MaxEventPages"/> pages. Truncated is true when the last page was full and more may follow.
+    /// </summary>
+    private async Task<(List<JsonNode> Events, bool Truncated)> ActionEvents(long from, long to, CancellationToken ct)
+    {
+        var events = new List<JsonNode>();
+        int? after = null;
+        for (var page = 0; page < MaxEventPages; page++)
+        {
+            List<KeyValuePair<string, string>> args =
+            [
+                Arg("timesortfrom", from),
+                Arg("timesortto", to),
+                Arg("limitnum", EventsPerPage),
+            ];
+            if (after is int id)
+            {
+                args.Add(Arg("aftereventid", id));
+            }
+
+            var result = await moodle.CallAsync("core_calendar_get_action_events_by_timesort", args, ct);
+            var batch = Json.Items(result?["events"]).ToList();
+            events.AddRange(batch);
+            after = batch.Count < EventsPerPage ? null : Json.Int(batch[^1]["id"]);
+            if (after is null)
+            {
+                return (events, false);
+            }
+        }
+
+        return (events, true);
+    }
 
     private async Task<object> FeedWindow(long from, long to, CancellationToken ct)
     {
