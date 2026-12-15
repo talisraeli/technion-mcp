@@ -41,6 +41,7 @@ if (string.IsNullOrWhiteSpace(accessKey) || accessKey.Length < 24)
     throw new InvalidOperationException("Set Mcp__AccessKey to a long random value (run: dotnet run -- new-key).");
 }
 
+builder.Services.AddSingleton<MoodleSession>();
 builder.Services.AddHttpClient<MoodleClient>(http =>
 {
     http.BaseAddress = new Uri(moodleOptions.BaseUrl.TrimEnd('/') + "/");

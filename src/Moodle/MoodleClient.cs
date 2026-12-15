@@ -9,10 +9,9 @@ namespace TechnionMcp.Moodle;
 /// Thin client for Moodle's REST web service (webservice/rest/server.php).
 /// Every call is a POST with the token in the form body, so it never appears in URLs or logs.
 /// </summary>
-public sealed class MoodleClient(HttpClient http, IOptions<MoodleOptions> options)
+public sealed class MoodleClient(HttpClient http, IOptions<MoodleOptions> options, MoodleSession session)
 {
     private readonly MoodleOptions options = options.Value;
-    private int? userId;
 
     public bool HasToken => !string.IsNullOrWhiteSpace(this.options.Token);
 
@@ -80,16 +79,17 @@ public sealed class MoodleClient(HttpClient http, IOptions<MoodleOptions> option
         return json;
     }
 
-    /// <summary>The Moodle user id of the token's owner, read once from core_webservice_get_site_info.</summary>
+    /// <summary>The Moodle user id of the token's owner, read once from core_webservice_get_site_info and kept for the server's lifetime.</summary>
     public async Task<int> GetUserIdAsync(CancellationToken ct = default)
     {
-        if (userId is int id)
+        if (session.UserId is int id)
         {
             return id;
         }
 
         var info = await CallAsync("core_webservice_get_site_info", ct: ct);
-        userId = info?["userid"]?.GetValue<int>() ?? throw new MoodleException("Moodle didn't return a user id.");
-        return userId.Value;
+        var userId = info?["userid"]?.GetValue<int>() ?? throw new MoodleException("Moodle didn't return a user id.");
+        session.UserId = userId;
+        return userId;
     }
 }
