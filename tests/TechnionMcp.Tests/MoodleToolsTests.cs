@@ -53,7 +53,7 @@ public sealed class MoodleToolsTests
     {
         var options = Options.Create(new MoodleOptions { BaseUrl = "https://moodle.test", Token = "tok" });
         return new MoodleTools(
-            new MoodleClient(new HttpClient(site) { BaseAddress = new Uri("https://moodle.test/") }, options),
+            new MoodleClient(new HttpClient(site) { BaseAddress = new Uri("https://moodle.test/") }, options, new MoodleSession()),
             new CalendarFeedClient(new HttpClient(site), options),
             new TimeFormat(options));
     }
