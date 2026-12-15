@@ -36,6 +36,9 @@ if (string.IsNullOrWhiteSpace(moodleOptions.Token) && string.IsNullOrWhiteSpace(
     throw new InvalidOperationException("Set Moodle__Token (or Moodle__CalendarExportUrl), GradesPlus__Username and GradesPlus__Password, or Grades__Username and Grades__Password.");
 }
 
+// Throws on an unknown zone, so a typo stops the container instead of shifting every date by hours.
+TimeFormat.FindZone(moodleOptions.TimeZone);
+
 if (string.IsNullOrWhiteSpace(accessKey) || accessKey.Length < 24)
 {
     throw new InvalidOperationException("Set Mcp__AccessKey to a long random value (run: dotnet run -- new-key).");
