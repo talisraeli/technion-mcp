@@ -268,13 +268,6 @@ Then in GitHub, **Settings > Secrets and variables > Actions**:
 
 A new `ghcr.io` package is private, so the first deploy fails: change the package's visibility to **Public** in its **Package settings**, then re-run the failed job.
 
-If the app used to pull from Azure Container Registry, take that registry off the app before the first ghcr.io deploy, so Azure doesn't keep trying to sign in to it with the app's identity:
-
-```bash
-az containerapp registry list -n technion-mcp -g technion-mcp-rg -o table
-az containerapp registry remove -n technion-mcp -g technion-mcp-rg --server YOUR_ACR.azurecr.io
-```
-
 The app's secrets and env vars (`Moodle__Token`, `Mcp__AccessKey` and so on) stay in Container Apps; a deploy only changes the image.
 
 Azure App Service works too (Linux, .NET 11, set the same settings as app settings). Any Docker host works with the included `Dockerfile` (`docker build -t technion-mcp . && docker run -p 8080:8080 -e ... technion-mcp`).
