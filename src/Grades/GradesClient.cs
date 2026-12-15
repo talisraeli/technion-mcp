@@ -94,8 +94,9 @@ public sealed class GradesClient(HttpClient http, IOptions<GradesOptions> option
                 session.LastFailure = null;
                 return ++session.Generation;
             }
-            catch (GradesException ex)
+            catch (GradesException ex) when (ex.CredentialsRejected)
             {
+                // Only a rejected password starts the lockout; a transient error (HTTP 5xx, odd page) is retried on the next call.
                 session.LastFailure = ex.Message;
                 session.LastFailureAt = DateTimeOffset.UtcNow;
                 throw;
@@ -133,7 +134,7 @@ public sealed class GradesClient(HttpClient http, IOptions<GradesOptions> option
 
         if (GradesParser.IsLoginPage(await response.Content.ReadAsStringAsync(ct)))
         {
-            throw new GradesException("The Technion grades site rejected the sign-in: check Grades__Username and Grades__Password (username or password is wrong). Not retrying for 5 minutes.");
+            throw new GradesException("The Technion grades site rejected the sign-in: check Grades__Username and Grades__Password (username or password is wrong). Not retrying for 5 minutes.", credentialsRejected: true);
         }
     }
 }

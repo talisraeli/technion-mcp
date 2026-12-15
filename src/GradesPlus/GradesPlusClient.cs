@@ -76,8 +76,9 @@ public sealed partial class GradesPlusClient(HttpClient http, IOptions<GradesPlu
                 session.LastFailure = null;
                 return session.Token;
             }
-            catch (GradesPlusException ex)
+            catch (GradesPlusException ex) when (ex.CredentialsRejected)
             {
+                // Only a rejected password starts the lockout; a transient error (HTTP 5xx, odd page) is retried on the next call.
                 session.Token = null;
                 session.LastFailure = ex.Message;
                 session.LastFailureAt = DateTimeOffset.UtcNow;
@@ -112,7 +113,7 @@ public sealed partial class GradesPlusClient(HttpClient http, IOptions<GradesPlu
 
         if (GradesPlusParser.IsLoginPage(body))
         {
-            throw new GradesPlusException("GR++ rejected the sign-in: check GradesPlus__Username and GradesPlus__Password (username or password is wrong). Not retrying for 5 minutes.");
+            throw new GradesPlusException("GR++ rejected the sign-in: check GradesPlus__Username and GradesPlus__Password (username or password is wrong). Not retrying for 5 minutes.", credentialsRejected: true);
         }
 
         // After sign-in GR++ redirects to a page that carries the session token in its URL.
