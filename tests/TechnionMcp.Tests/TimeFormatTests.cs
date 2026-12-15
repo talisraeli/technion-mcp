@@ -18,4 +18,13 @@ public sealed class TimeFormatTests
     [Test]
     public void FromLocal_NullStaysNull() =>
         Assert.That(new TimeFormat(Options.Create(new MoodleOptions())).FromLocal(null), Is.Null);
+
+    [TestCase("Asia/Jeruslem")]
+    [TestCase("")]
+    public void UnknownTimeZone_FailsInsteadOfFallingBackToUtc(string zone)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => _ = new TimeFormat(Options.Create(new MoodleOptions { TimeZone = zone })));
+
+        Assert.That(ex!.Message, Does.Contain("Moodle__TimeZone"));
+    }
 }

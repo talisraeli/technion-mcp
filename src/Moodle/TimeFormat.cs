@@ -43,17 +43,11 @@ public sealed partial class TimeFormat(IOptions<MoodleOptions> options)
     public string? FromUtc(DateTimeOffset? value) =>
         value is null ? null : TimeZoneInfo.ConvertTime(value.Value, zone).ToString("yyyy-MM-dd'T'HH:mm:sszzz");
 
-    private static TimeZoneInfo FindZone(string id)
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById(id);
-        }
-        catch (Exception)
-        {
-            return TimeZoneInfo.Utc;
-        }
-    }
+    /// <summary>Finds the configured zone. An unknown id is an error rather than a silent UTC, which would shift every date by hours.</summary>
+    internal static TimeZoneInfo FindZone(string? id) =>
+        !string.IsNullOrWhiteSpace(id) && TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone)
+            ? zone
+            : throw new InvalidOperationException($"Moodle__TimeZone '{id}' isn't a known time zone. Use an IANA id such as Asia/Jerusalem.");
 
     [GeneratedRegex("<[^>]+>")] private static partial Regex TagRegex();
 
