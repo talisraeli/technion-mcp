@@ -38,18 +38,18 @@ jobs:
     needs: [build, docker]
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      vars.AZURE_CONTAINER_APP != '' && vars.AZURE_RESOURCE_GROUP != '' && vars.AZURE_ACR_NAME != ''
+      vars.AZURE_CONTAINER_APP != '' && vars.AZURE_RESOURCE_GROUP != ''
     runs-on: ubuntu-latest
     permissions:
       id-token: write # OIDC sign-in to Azure, no stored password
       contents: read
+      packages: write # push the image to ghcr.io
     concurrency:
       group: deploy-azure
       cancel-in-progress: false
     env:
       APP: ${{ vars.AZURE_CONTAINER_APP }}
       RG: ${{ vars.AZURE_RESOURCE_GROUP }}
-      ACR: ${{ vars.AZURE_ACR_NAME }}
     steps:
       - uses: actions/checkout@v4
 
@@ -61,12 +61,12 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Build and push image
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          az acr login --name "$ACR"
-          # AcrPush can push but can't read the registry resource, so don't az acr show it
-          LOGIN_SERVER="$ACR.azurecr.io"
-          IMAGE="$LOGIN_SERVER/technion-mcp:${GITHUB_SHA}"
-          docker build -t "$IMAGE" .
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}"
+          docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$IMAGE" .
           docker push "$IMAGE"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
 

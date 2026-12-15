@@ -209,9 +209,10 @@ Claude connects from the internet, so the server needs a public `https` address.
 az login
 az group create -n technion-mcp-rg -l germanywestcentral
 
-# Builds the Dockerfile in the cloud and creates the app with public HTTPS ingress
-az containerapp up -n technion-mcp -g technion-mcp-rg -l germanywestcentral \
-  --source . --ingress external --target-port 8080
+# Creates the app with public HTTPS ingress, from a sample image until CI deploys the real one
+az containerapp env create -n technion-mcp-env -g technion-mcp-rg -l germanywestcentral
+az containerapp create -n technion-mcp -g technion-mcp-rg --environment technion-mcp-env \
+  --image mcr.microsoft.com/dotnet/samples:aspnetapp --ingress external --target-port 8080
 
 # Store secrets as Container Apps secrets, then point env vars at them
 az containerapp secret set -n technion-mcp -g technion-mcp-rg \
@@ -225,18 +226,15 @@ az containerapp update -n technion-mcp -g technion-mcp-rg --set-env-vars \
 az containerapp show -n technion-mcp -g technion-mcp-rg --query properties.configuration.ingress.fqdn -o tsv
 ```
 
-Check it: `curl https://YOUR_FQDN/health` should print `"ok"`. Container Apps isn't offered in Israel Central, so these commands use Germany West Central. Any region that offers Container Apps works.
+Once the first deploy (below) is done, check it: `curl https://YOUR_FQDN/health` should print `"ok"`. Container Apps isn't offered in Israel Central, so these commands use Germany West Central. Any region that offers Container Apps works.
 
 ### 🔁 Deploy on every push to main (GitHub Actions)
 
-After the first `az containerapp up`, CI can ship each push to `main` for you: the `deploy` job in `.github/workflows/ci.yml` runs after build, tests and the image build pass, pushes the image to your Azure Container Registry tagged with the commit SHA, points the container app at it, and checks `/health`. It signs in to Azure with OpenID Connect, so no Azure password is stored in GitHub. Until the variables below are set, the job is skipped.
+After the first `az containerapp create`, CI can ship each push to `main` for you: the `deploy` job in `.github/workflows/ci.yml` runs after build, tests and the image build pass, pushes the image to GitHub Container Registry (`ghcr.io`) tagged with the commit SHA, points the container app at it, and checks `/health`. It signs in to Azure with OpenID Connect, so no Azure password is stored in GitHub. Until the variables below are set, the job is skipped.
 
 One-time setup (names match the commands above; use your own):
 
 ```bash
-# The registry `az containerapp up` created for you
-ACR=$(az acr list -g technion-mcp-rg --query "[0].name" -o tsv)
-
 # An identity for GitHub Actions, trusted only for pushes to main of this repo.
 # GitHub puts the owner's and repo's numeric ids in the token subject
 # (repo:owner@OWNER_ID/repo@REPO_ID:...), so a recreated repo with the same name can't match.
@@ -251,10 +249,8 @@ az ad app federated-credential create --id "$APP_ID" --parameters "{
   \"audiences\": [\"api://AzureADTokenExchange\"]
 }"
 
-# Least access: push images to the registry, update this one app
-ACR_ID=$(az acr show -n "$ACR" --query id -o tsv)
+# Least access: update this one app
 CA_ID=$(az containerapp show -n technion-mcp -g technion-mcp-rg --query id -o tsv)
-az role assignment create --assignee "$APP_ID" --role AcrPush --scope "$ACR_ID"
 az role assignment create --assignee "$APP_ID" --role Contributor --scope "$CA_ID"
 ```
 
@@ -269,7 +265,8 @@ Then in GitHub, **Settings > Secrets and variables > Actions**:
 | Secret | `AZURE_SUBSCRIPTION_ID` | `az account show --query id -o tsv` |
 | Variable | `AZURE_CONTAINER_APP` | e.g. `technion-mcp` |
 | Variable | `AZURE_RESOURCE_GROUP` | e.g. `technion-mcp-rg` |
-| Variable | `AZURE_ACR_NAME` | `$ACR` from above (name only, without `.azurecr.io`) |
+
+A new `ghcr.io` package is private, so the first deploy fails: change the package's visibility to **Public** in its **Package settings**, then re-run the failed job.
 
 The app's secrets and env vars (`Moodle__Token`, `Mcp__AccessKey` and so on) stay in Container Apps; a deploy only changes the image.
 
