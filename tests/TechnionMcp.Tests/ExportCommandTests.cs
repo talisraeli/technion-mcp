@@ -64,6 +64,20 @@ public sealed class ExportCommandTests
     }
 
     [Test]
+    public async Task Export_FoldsADailyEventIntoItsFirstDay_AndKeepsOtherEvents()
+    {
+        var web = new FakeWeb();
+
+        await RunAsync(web);
+
+        var deadlines = Blocks(web.NotionRequests.Single().Markdown)["moodle_get_upcoming_deadlines"].AsArray();
+        Assert.That(deadlines.Select(d => d!["what"]!.GetValue<string>()), Is.EqualTo(new[] { "Zoom", "Quiz closes", "Other quiz" }));
+        var first = DateTimeOffset.Parse(deadlines[0]!["due"]!.GetValue<string>());
+        Assert.That(DateTimeOffset.Parse(deadlines[0]!["repeatsUntil"]!.GetValue<string>()), Is.EqualTo(first.AddDays(3)));
+        Assert.That(deadlines[1]!["repeatsUntil"], Is.Null);
+    }
+
+    [Test]
     public async Task Export_NeverWritesATokenPasswordOrSession()
     {
         var web = new FakeWeb();
@@ -350,6 +364,9 @@ public sealed class ExportCommandTests
 
         private static JsonObject Assignment(int id, string name, long due) => new() { ["id"] = id, ["name"] = name, ["duedate"] = due };
 
+        private static JsonObject Event(int id, string name, string url, DateTimeOffset due) =>
+            new() { ["id"] = id, ["name"] = name, ["url"] = url, ["timesort"] = due.ToUnixTimeSeconds() };
+
         private static HttpResponseMessage Text(string text) => new(HttpStatusCode.OK) { Content = new StringContent(text) };
 
         private static string Fixture(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
@@ -371,7 +388,14 @@ public sealed class ExportCommandTests
                 "core_enrol_get_users_courses" => new JsonArray { new JsonObject { ["id"] = 11, ["fullname"] = "קורס לדוגמה" } },
                 "core_calendar_get_action_events_by_timesort" => new JsonObject
                 {
-                    ["events"] = new JsonArray { new JsonObject { ["id"] = 1, ["name"] = "Quiz closes", ["timesort"] = now.AddDays(2).ToUnixTimeSeconds() } },
+                    ["events"] = new JsonArray
+                    {
+                        Event(1, "Zoom", "https://moodle.test/zoom", now.AddDays(1)),
+                        Event(2, "Zoom", "https://moodle.test/zoom", now.AddDays(2)),
+                        Event(3, "Quiz closes", "https://moodle.test/quiz/1", now.AddDays(2)),
+                        Event(4, "Other quiz", "https://moodle.test/quiz/2", now.AddDays(3)),
+                        Event(5, "Zoom", "https://moodle.test/zoom", now.AddDays(4)),
+                    },
                 },
                 "mod_assign_get_assignments" => new JsonObject
                 {

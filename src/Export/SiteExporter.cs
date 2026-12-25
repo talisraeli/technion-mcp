@@ -77,6 +77,28 @@ public sealed class SiteExporter(MoodleTools moodle, GradesPlusTools gr, IOption
     private static bool IsRecent(JsonNode assignment) =>
         Json.Str(assignment["due"]) is not { } due || DateTimeOffset.Parse(due, CultureInfo.InvariantCulture) >= DateTimeOffset.UtcNow - KeepPastAssignments;
 
+    /// <summary>
+    /// Moodle lists a daily event, like a standing Zoom link, once per day. This keeps the soonest one and puts the
+    /// last date in "repeatsUntil". Only events with the same text and the same link count as repeats.
+    /// </summary>
+    private static void FoldRepeats(JsonNode deadlines)
+    {
+        // A long list comes as { events, truncated }.
+        if ((deadlines as JsonArray ?? deadlines["events"]) is not JsonArray events)
+        {
+            return;
+        }
+
+        foreach (var repeats in events.OfType<JsonObject>().Where(e => e["url"] is not null).GroupBy(e => (Json.Str(e["what"]), Json.Str(e["url"]))).Where(g => g.Count() > 1).ToList())
+        {
+            repeats.First()["repeatsUntil"] = repeats.Last()["due"]?.DeepClone();
+            foreach (var repeat in repeats.Skip(1))
+            {
+                events.Remove(repeat);
+            }
+        }
+    }
+
     /// <summary>Reads one list per course, and keeps the course's id and name next to it.</summary>
     private static async Task<JsonArray> PerCourseAsync(JsonNode courses, string nameField, Func<JsonNode, Task<string>> read)
     {
@@ -103,6 +125,7 @@ public sealed class SiteExporter(MoodleTools moodle, GradesPlusTools gr, IOption
             return error;
         }
 
+        FoldRepeats(deadlines);
         sections.Add(new("moodle_get_upcoming_deadlines", deadlines));
         if (string.IsNullOrWhiteSpace(moodleOptions.Value.Token))
         {
