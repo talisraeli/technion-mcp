@@ -3,7 +3,7 @@
   <PropertyGroup>
     <RootNamespace>TechnionMcp</RootNamespace>
     <InvariantGlobalization>false</InvariantGlobalization>
-    <UserSecretsId>moodle-mcp-technion</UserSecretsId>
+    <UserSecretsId>technion-mcp</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
