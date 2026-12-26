@@ -11,7 +11,7 @@ One read-only MCP server for the Technion sites you use every day: deadlines, as
 ![Read-only](https://img.shields.io/badge/Technion%20sites-read--only-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[Supported sites](#-supported-sites) · [Moodle token](#-1-get-your-moodle-token) · [GR++](#-1b-optional-gr) · [Grades](#-1c-optional-technion-grades-site) · [Run locally](#-2-run-it-locally) · [Security](#-3-how-the-endpoint-is-protected) · [Deploy](#-4-deploy-to-azure-container-apps) · [Add to Claude](#-5-add-it-to-claude)
+[Supported sites](#-supported-sites) · [Moodle token](#-1-get-your-moodle-token) · [GR++](#-1b-optional-gr) · [Grades](#-1c-optional-technion-grades-site) · [Run locally](#-2-run-it-locally) · [Daily export](#-2b-optional-daily-export-from-your-own-pc) · [Security](#-3-how-the-endpoint-is-protected) · [Deploy](#-4-deploy-to-azure-container-apps) · [Add to Claude](#-5-add-it-to-claude)
 
 </div>
 
@@ -187,6 +187,68 @@ Choose transport **Streamable HTTP**, URL `http://localhost:5000/mcp`, and add t
 | `Grades:Password` | `Grades__Password` | Optional, secret |
 | `Grades:BaseUrl` | `Grades__BaseUrl` | Default `https://grades.technion.ac.il` |
 | `Mcp:AccessKey` | `Mcp__AccessKey` | Secret, 24+ chars. `dotnet run -- new-key` makes one |
+| `Notion:Token` | `Notion__Token` | Secret. Only for [the daily export](#-2b-optional-daily-export-from-your-own-pc) |
+| `Notion:PageId` | `Notion__PageId` | The export page's id or link. Only for the daily export |
+
+---
+
+## 🏠 2b. Optional: daily export from your own PC
+
+Since December 2026 the Technion sites don't answer connections from outside Israel, so a server hosted abroad can't read them. The `export` command runs on a computer in Israel instead. It reads Moodle and GR++, and replaces the content of one private Notion page that Claude can read through its Notion connector.
+
+It exports deadlines, courses, assignments with their submission status, exam dates and announcements, under the names of the MCP tools. Grades are left out. Your Moodle token and Technion password stay on the PC and never appear in the export. The page opens with an `export_status` block that says when the data was read and whether each site worked.
+
+These steps are for Windows, in PowerShell, and need the .NET 11 SDK.
+
+**1. Make the Notion page and its token**
+
+1. In Notion, create a private page, e.g. "Technion export". Leave it empty: each run replaces everything on it.
+2. In the [Notion developer portal](https://app.notion.com/developers/connections), choose **New connection**, pick **API token** as the authentication method and create it.
+3. On its **Configuration** tab, leave only the update content capability on, and copy the **API token**.
+4. On its **Content access** tab, choose **Edit access** and select only the export page.
+
+**2. Store the settings on the PC**
+
+```powershell
+cd src
+dotnet user-secrets set "Moodle:Token" "YOUR_TOKEN"
+dotnet user-secrets set "GradesPlus:Username" "YOUR_USER"
+dotnet user-secrets set "GradesPlus:Password" "YOUR_PASSWORD"
+dotnet user-secrets set "Notion:Token" "YOUR_NOTION_TOKEN"
+dotnet user-secrets set "Notion:PageId" "LINK_TO_THE_EXPORT_PAGE"
+```
+
+User secrets are kept in your Windows profile, outside the repo, but not encrypted. The export doesn't need `Mcp:AccessKey`.
+
+**3. Try it**
+
+```powershell
+dotnet publish -c Release -o "$env:LOCALAPPDATA\technion-mcp"
+& "$env:LOCALAPPDATA\technion-mcp\TechnionMcp.exe" export --print   # shows the result, sends nothing
+& "$env:LOCALAPPDATA\technion-mcp\TechnionMcp.exe" export           # saves it to the Notion page
+```
+
+Publish again after you pull a new version.
+
+**4. Run it every day**
+
+```powershell
+$action   = New-ScheduledTaskAction -Execute "$env:LOCALAPPDATA\technion-mcp\TechnionMcp.exe" -Argument "export"
+$triggers = (New-ScheduledTaskTrigger -Daily -At "06:05"), (New-ScheduledTaskTrigger -Daily -At "22:00")
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -WakeToRun -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+Register-ScheduledTask -TaskName "Technion export" -Action $action -Trigger $triggers -Settings $settings
+Start-ScheduledTask -TaskName "Technion export"   # test run
+```
+
+The evening run is a backup for mornings when the PC is off.
+
+| At 06:05 the PC is... | What happens |
+|---|---|
+| On, and you're signed in (locked is fine) | The export runs. A console window may show for a moment. |
+| Asleep | Windows wakes it to run, if wake timers are allowed in the power plan. |
+| Off, or nobody is signed in | Nothing runs until you're back; Windows then starts the missed run, usually after about 10 minutes. Until then the page holds the last export, with its own date. |
+
+If no site answers, the command tries three times and then leaves the last export as it is. To see why a run failed, run `export` by hand. Its exit code, which Task Scheduler shows as **Last Run Result**, is `0` when everything was saved, `1` when it was saved with something missing, and `2` when nothing was saved.
 
 ---
 
@@ -202,6 +264,9 @@ The second form puts the key in the URL, so treat that URL as the secret. To rot
 ---
 
 ## ☁️ 4. Deploy to Azure Container Apps
+
+> [!IMPORTANT]
+> Since December 2026 the Technion sites don't answer from outside Israel, so the tools time out on a server hosted abroad. Use [the daily export](#-2b-optional-daily-export-from-your-own-pc) from a PC in Israel instead.
 
 Claude connects from the internet, so the server needs a public `https` address. Container Apps gives you one, scales to zero, and its free monthly grant easily covers one person's use.
 
@@ -292,6 +357,8 @@ src/
   Program.cs                 config checks, DI, MCP over stateless Streamable HTTP
   AccessKeyMiddleware.cs     bearer or key-in-path check, 404 otherwise
   TokenTools.cs              `decode-token` and `new-key` commands
+  SiteServices.cs            registers the site clients, for the server and the export
+  Export/                    `export` command: reads the sites, writes the Notion page
   Moodle/MoodleClient.cs     REST calls to webservice/rest/server.php, error mapping
   Moodle/CalendarFeedClient.cs  iCal export reader (no-token fallback)
   Moodle/TimeFormat.cs       unix time to local ISO, HTML to plain text
