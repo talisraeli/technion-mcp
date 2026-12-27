@@ -22,7 +22,7 @@ public sealed partial class GradesPlusTools(GradesPlusClient gr, TimeFormat time
     {
         var sem = Semester.Normalize(semester, time.Now.DateTime);
         var html = await gr.GetPageAsync($"homeworks/{sem}/", ct);
-        return GradesPlusParser.ParseCourses(html).Select(c => new { courseId = c.Id, name = c.Name, semester = c.Semester }).ToList();
+        return GradesPlusParser.ParseCourses(html).Select(c => new RegisteredCourse(CourseId: c.Id, Name: c.Name, Semester: c.Semester)).ToList();
     });
 
     [McpServerTool(Name = "grp_get_homeworks", ReadOnly = true, OpenWorld = false)]
@@ -38,15 +38,13 @@ public sealed partial class GradesPlusTools(GradesPlusClient gr, TimeFormat time
         return GradesPlusParser.ParseHomeworks(html)
             .Where(h => includePast || h.Due is null || h.Due >= now)
             .OrderBy(h => h.Due ?? DateTime.MaxValue)
-            .Select(h => new
-            {
-                courseId = h.CourseId,
-                course = h.CourseName,
-                title = h.Title,
-                due = time.FromLocal(h.Due),
-                files = h.Files.Count == 0 ? null : h.Files,
-                classmatesDone = h.StudentsDone,
-            })
+            .Select(h => new HomeworkItem(
+                CourseId: h.CourseId,
+                Course: h.CourseName,
+                Title: h.Title,
+                Due: time.FromLocal(h.Due),
+                Files: h.Files.Count == 0 ? null : h.Files,
+                ClassmatesDone: h.StudentsDone))
             .ToList();
     });
 
@@ -60,15 +58,13 @@ public sealed partial class GradesPlusTools(GradesPlusClient gr, TimeFormat time
         var html = await gr.GetPageAsync($"homeworks/{sem}/", ct);
         return GradesPlusParser.ParseExams(html)
             .OrderBy(e => e.Date ?? DateTime.MaxValue)
-            .Select(e => new
-            {
-                courseId = e.CourseId,
-                course = e.CourseName,
-                moed = e.Moed,
-                date = time.FromLocal(e.Date)?[..10],
-                gradesDueBy = time.FromLocal(e.GradesDueBy)?[..10],
-                gradesPublished = time.FromLocal(e.GradesPublished)?[..10],
-            })
+            .Select(e => new ExamItem(
+                CourseId: e.CourseId,
+                Course: e.CourseName,
+                Moed: e.Moed,
+                Date: time.FromLocal(e.Date)?[..10],
+                GradesDueBy: time.FromLocal(e.GradesDueBy)?[..10],
+                GradesPublished: time.FromLocal(e.GradesPublished)?[..10]))
             .ToList();
     });
 
@@ -81,12 +77,10 @@ public sealed partial class GradesPlusTools(GradesPlusClient gr, TimeFormat time
         var sem = Semester.Normalize(semester, time.Now.DateTime);
         var html = await gr.GetPageAsync($"grades/{sem}/", ct);
         return GradesPlusParser.ParseGrades(html)
-            .Select(c => new
-            {
-                courseId = c.CourseId,
-                course = c.CourseName,
-                grades = c.Components.Select(x => new { item = x.Name, grade = x.Grade, courseAverage = x.CourseAverage }).ToList(),
-            })
+            .Select(c => new CourseComponents(
+                CourseId: c.CourseId,
+                Course: c.CourseName,
+                Grades: c.Components.Select(x => new ComponentGrade(Item: x.Name, Grade: x.Grade, CourseAverage: x.CourseAverage)).ToList()))
             .ToList();
     });
 
@@ -107,16 +101,38 @@ public sealed partial class GradesPlusTools(GradesPlusClient gr, TimeFormat time
         var html = await gr.GetPageAsync($"{courseId}/{sem}/", ct);
         return GradesPlusParser.ParseAnnouncements(html)
             .Take(Math.Clamp(limit, 1, 30))
-            .Select(a => new
-            {
-                title = a.Title,
-                posted = time.FromLocal(a.Posted),
-                updated = time.FromLocal(a.Updated),
-                message = a.Body.Length <= 1200 ? a.Body : a.Body[..1200] + "…",
-            })
+            .Select(a => new AnnouncementItem(
+                Title: a.Title,
+                Posted: time.FromLocal(a.Posted),
+                Updated: time.FromLocal(a.Updated),
+                Message: a.Body.Length <= 1200 ? a.Body : a.Body[..1200] + "…"))
             .ToList();
     });
 
     [GeneratedRegex(@"^\d{8}$")]
     private static partial Regex CourseIdRegex();
+
+    internal sealed record RegisteredCourse(string CourseId, string Name, string Semester);
+
+    internal sealed record HomeworkItem(
+        string CourseId,
+        string Course,
+        string Title,
+        string? Due,
+        IReadOnlyList<string>? Files,
+        int? ClassmatesDone);
+
+    internal sealed record ExamItem(
+        string CourseId,
+        string Course,
+        string Moed,
+        string? Date,
+        string? GradesDueBy,
+        string? GradesPublished);
+
+    internal sealed record CourseComponents(string CourseId, string Course, List<ComponentGrade> Grades);
+
+    internal sealed record ComponentGrade(string Item, string? Grade, string? CourseAverage);
+
+    internal sealed record AnnouncementItem(string Title, string? Posted, string? Updated, string Message);
 }

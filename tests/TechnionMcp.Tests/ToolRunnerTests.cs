@@ -11,9 +11,9 @@ public sealed class ToolRunnerTests
     [Test]
     public async Task Run_SerialisesTheResult_AndKeepsHebrewReadable()
     {
-        var json = await ToolRunner.Run(() => Task.FromResult(new { name = "מבני נתונים" }));
+        var json = await ToolRunner.Run(() => Task.FromResult(new MoodleTools.ForumNote("מבני נתונים")));
 
-        Assert.That(json, Is.EqualTo("""{"name":"מבני נתונים"}"""));
+        Assert.That(json, Is.EqualTo("""{"message":"מבני נתונים"}"""));
     }
 
     [Test]

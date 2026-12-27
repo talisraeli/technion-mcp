@@ -25,16 +25,14 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
     public Task<string> GetProfile(CancellationToken ct) => Run(async () =>
     {
         var info = await moodle.CallAsync("core_webservice_get_site_info", ct: ct);
-        return new
-        {
-            site = Json.Str(info?["sitename"]),
-            siteUrl = Json.Str(info?["siteurl"]),
-            moodleVersion = Json.Str(info?["release"]),
-            userId = Json.Int(info?["userid"]),
-            fullName = Json.Str(info?["fullname"]),
-            username = Json.Str(info?["username"]),
-            language = Json.Str(info?["lang"]),
-        };
+        return new Profile(
+            Site: Json.Str(info?["sitename"]),
+            SiteUrl: Json.Str(info?["siteurl"]),
+            MoodleVersion: Json.Str(info?["release"]),
+            UserId: Json.Int(info?["userid"]),
+            FullName: Json.Str(info?["fullname"]),
+            Username: Json.Str(info?["username"]),
+            Language: Json.Str(info?["lang"]));
     });
 
     [McpServerTool(Name = "moodle_list_courses", ReadOnly = true, OpenWorld = false)]
@@ -51,16 +49,14 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
             .Where(c => !Json.Bool(c["hidden"]))
             .Where(c => includePast || EndsAfter(Json.Long(c["enddate"]), now))
             .OrderByDescending(c => Json.Long(c["lastaccess"]) ?? 0)
-            .Select(c => new
-            {
-                id = Json.Int(c["id"]),
-                shortName = Json.Str(c["shortname"]),
-                fullName = Json.Str(c["fullname"]),
-                starts = time.FromUnix(Json.Long(c["startdate"])),
-                ends = time.FromUnix(Json.Long(c["enddate"])),
-                progressPercent = Json.Long(c["progress"]),
-                lastAccess = time.FromUnix(Json.Long(c["lastaccess"])),
-            })
+            .Select(c => new EnrolledCourse(
+                Id: Json.Int(c["id"]),
+                ShortName: Json.Str(c["shortname"]),
+                FullName: Json.Str(c["fullname"]),
+                Starts: time.FromUnix(Json.Long(c["startdate"])),
+                Ends: time.FromUnix(Json.Long(c["enddate"])),
+                ProgressPercent: Json.Long(c["progress"]),
+                LastAccess: time.FromUnix(Json.Long(c["lastaccess"]))))
             .ToList();
     });
 
@@ -80,21 +76,19 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
         }
 
         var (events, truncated) = await ActionEvents(from, to, ct);
-        var list = events.Select(e => new
-        {
-            name = Json.Str(e["activityname"]) ?? Json.Str(e["name"]),
-            what = Json.Str(e["name"]),
-            course = Json.Str(e["course"]?["fullname"]),
-            courseId = Json.Int(e["course"]?["id"]),
-            type = Json.Str(e["modulename"]),
-            due = time.FromUnix(Json.Long(e["timesort"])),
-            overdue = Json.Bool(e["overdue"]) ? true : (bool?)null,
-            actionNeeded = Json.Str(e["action"]?["name"]),
-            url = Json.Str(e["url"]),
-        }).ToList();
+        var list = events.Select(e => new Deadline(
+            Name: Json.Str(e["activityname"]) ?? Json.Str(e["name"]),
+            What: Json.Str(e["name"]),
+            Course: Json.Str(e["course"]?["fullname"]),
+            CourseId: Json.Int(e["course"]?["id"]),
+            Type: Json.Str(e["modulename"]),
+            Due: time.FromUnix(Json.Long(e["timesort"])),
+            Overdue: Json.Bool(e["overdue"]) ? true : (bool?)null,
+            ActionNeeded: Json.Str(e["action"]?["name"]),
+            Url: Json.Str(e["url"]))).ToList();
 
         return truncated
-            ? new { events = list, truncated = true, note = $"Only the first {list.Count} items are listed. Ask for fewer days to see the rest." }
+            ? new DeadlineList(Events: list, Truncated: true, Note: $"Only the first {list.Count} items are listed. Ask for fewer days to see the rest.")
             : (object)list;
     });
 
@@ -126,16 +120,14 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
 
         return Json.Items(result?["events"])
             .OrderBy(e => Json.Long(e["timestart"]))
-            .Select(e => new
-            {
-                name = Json.Str(e["name"]),
-                courseId = Json.Int(e["courseid"]) is int c && c > 1 ? c : (int?)null,
-                type = Json.Str(e["eventtype"]),
-                activity = Json.Str(e["modulename"]),
-                starts = time.FromUnix(Json.Long(e["timestart"])),
-                durationMinutes = Json.Long(e["timeduration"]) is long d && d > 0 ? d / 60 : (long?)null,
-                description = TimeFormat.PlainText(Json.Str(e["description"]), 300),
-            }).ToList();
+            .Select(e => new CalendarEvent(
+                Name: Json.Str(e["name"]),
+                CourseId: Json.Int(e["courseid"]) is int c && c > 1 ? c : (int?)null,
+                Type: Json.Str(e["eventtype"]),
+                Activity: Json.Str(e["modulename"]),
+                Starts: time.FromUnix(Json.Long(e["timestart"])),
+                DurationMinutes: Json.Long(e["timeduration"]) is long d && d > 0 ? d / 60 : (long?)null,
+                Description: TimeFormat.PlainText(Json.Str(e["description"]), 300))).ToList();
     });
 
     [McpServerTool(Name = "moodle_list_assignments", ReadOnly = true, OpenWorld = false)]
@@ -153,18 +145,16 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
             .SelectMany(course => Json.Items(course["assignments"]).Select(a => (course, a)))
             .Where(x => !onlyUpcoming || EndsAfter(Json.Long(x.a["duedate"]), now))
             .OrderBy(x => Json.Long(x.a["duedate"]) is long d && d > 0 ? d : long.MaxValue)
-            .Select(x => new
-            {
-                assignmentId = Json.Int(x.a["id"]),
-                name = Json.Str(x.a["name"]),
-                course = Json.Str(x.course["fullname"]),
-                courseId = Json.Int(x.course["id"]),
-                opens = time.FromUnix(Json.Long(x.a["allowsubmissionsfromdate"])),
-                due = time.FromUnix(Json.Long(x.a["duedate"])),
-                cutoff = time.FromUnix(Json.Long(x.a["cutoffdate"])),
-                instructions = TimeFormat.PlainText(Json.Str(x.a["intro"]), 500),
-                attachedFiles = Json.Items(x.a["introattachments"]).Select(f => Json.Str(f["filename"])).ToList() is { Count: > 0 } files ? files : null,
-            }).ToList();
+            .Select(x => new Assignment(
+                AssignmentId: Json.Int(x.a["id"]),
+                Name: Json.Str(x.a["name"]),
+                Course: Json.Str(x.course["fullname"]),
+                CourseId: Json.Int(x.course["id"]),
+                Opens: time.FromUnix(Json.Long(x.a["allowsubmissionsfromdate"])),
+                Due: time.FromUnix(Json.Long(x.a["duedate"])),
+                Cutoff: time.FromUnix(Json.Long(x.a["cutoffdate"])),
+                Instructions: TimeFormat.PlainText(Json.Str(x.a["intro"]), 500),
+                AttachedFiles: Json.Items(x.a["introattachments"]).Select(f => Json.Str(f["filename"])).ToList() is { Count: > 0 } files ? files : null)).ToList();
     });
 
     [McpServerTool(Name = "moodle_get_assignment_status", ReadOnly = true, OpenWorld = false)]
@@ -178,20 +168,18 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
         var submission = attempt?["submission"] ?? attempt?["teamsubmission"];
         var feedback = s?["feedback"];
 
-        return new
-        {
-            submissionStatus = Json.Str(submission?["status"]),   // new, draft, submitted, reopened
-            lastChanged = time.FromUnix(Json.Long(submission?["timemodified"])),
-            gradingStatus = Json.Str(attempt?["gradingstatus"]),  // notgraded, graded, released...
-            canEdit = attempt is null ? (bool?)null : Json.Bool(attempt["canedit"]),
-            grade = TimeFormat.PlainText(Json.Str(feedback?["gradefordisplay"]), 100),
-            gradedOn = time.FromUnix(Json.Long(feedback?["gradeddate"])),
-            feedbackComments = Json.Items(feedback?["plugins"])
+        return new AssignmentStatus(
+            SubmissionStatus: Json.Str(submission?["status"]),   // new, draft, submitted, reopened
+            LastChanged: time.FromUnix(Json.Long(submission?["timemodified"])),
+            GradingStatus: Json.Str(attempt?["gradingstatus"]),  // notgraded, graded, released...
+            CanEdit: attempt is null ? (bool?)null : Json.Bool(attempt["canedit"]),
+            Grade: TimeFormat.PlainText(Json.Str(feedback?["gradefordisplay"]), 100),
+            GradedOn: time.FromUnix(Json.Long(feedback?["gradeddate"])),
+            FeedbackComments: Json.Items(feedback?["plugins"])
                 .Where(p => Json.Str(p["type"]) == "comments")
                 .SelectMany(p => Json.Items(p["editorfields"]))
                 .Select(f => TimeFormat.PlainText(Json.Str(f["text"]), 1500))
-                .FirstOrDefault(t => t is not null),
-        };
+                .FirstOrDefault(t => t is not null));
     });
 
     [McpServerTool(Name = "moodle_get_course_contents", ReadOnly = true, OpenWorld = false)]
@@ -203,21 +191,17 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
         var sections = await moodle.CallAsync("core_course_get_contents", [Arg("courseid", courseId)], ct);
         return Json.Items(sections)
             .Where(s => Json.Long(s["visible"]) is null or 1)
-            .Select(s => new
-            {
-                section = Json.Str(s["name"]),
-                summary = TimeFormat.PlainText(Json.Str(s["summary"]), 200),
-                items = Json.Items(s["modules"])
+            .Select(s => new CourseSection(
+                Section: Json.Str(s["name"]),
+                Summary: TimeFormat.PlainText(Json.Str(s["summary"]), 200),
+                Items: Json.Items(s["modules"])
                     .Where(m => Json.Long(m["uservisible"]) is null or 1)
-                    .Select(m => new
-                    {
-                        id = Json.Int(m["id"]),
-                        name = Json.Str(m["name"]),
-                        type = Json.Str(m["modname"]),
-                        url = Json.Str(m["url"]),
-                        files = Json.Items(m["contents"]).Where(f => Json.Str(f["type"]) == "file").Select(f => new { name = Json.Str(f["filename"]), sizeKb = Json.Long(f["filesize"]) is long b ? (b + 1023) / 1024 : (long?)null, modified = time.FromUnix(Json.Long(f["timemodified"])), }).ToList() is { Count: > 0 } files ? files : null,
-                    }).ToList(),
-            }).ToList();
+                    .Select(m => new CourseActivity(
+                        Id: Json.Int(m["id"]),
+                        Name: Json.Str(m["name"]),
+                        Type: Json.Str(m["modname"]),
+                        Url: Json.Str(m["url"]),
+                        Files: Json.Items(m["contents"]).Where(f => Json.Str(f["type"]) == "file").Select(f => new CourseFile(Name: Json.Str(f["filename"]), SizeKb: Json.Long(f["filesize"]) is long b ? (b + 1023) / 1024 : (long?)null, Modified: time.FromUnix(Json.Long(f["timemodified"])))).ToList() is { Count: > 0 } files ? files : null)).ToList())).ToList();
     });
 
     [McpServerTool(Name = "moodle_get_grades", ReadOnly = true, OpenWorld = false)]
@@ -233,28 +217,24 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
             var overview = await moodle.CallAsync("gradereport_overview_get_course_grades", [Arg("userid", userId)], ct);
             var courses = await moodle.CallAsync("core_enrol_get_users_courses", [Arg("userid", userId)], ct);
             var names = Json.Items(courses).ToDictionary(c => Json.Int(c["id"]) ?? 0, c => Json.Str(c["fullname"]));
-            return Json.Items(overview?["grades"]).Select(g => new
-            {
-                courseId = Json.Int(g["courseid"]),
-                course = names.GetValueOrDefault(Json.Int(g["courseid"]) ?? 0),
-                grade = Json.Str(g["grade"]),
-                rank = Json.Str(g["rank"]),
-            }).ToList();
+            return Json.Items(overview?["grades"]).Select(g => new CourseTotal(
+                CourseId: Json.Int(g["courseid"]),
+                Course: names.GetValueOrDefault(Json.Int(g["courseid"]) ?? 0),
+                Grade: Json.Str(g["grade"]),
+                Rank: Json.Str(g["rank"]))).ToList();
         }
 
         var report = await moodle.CallAsync("gradereport_user_get_grade_items", [Arg("courseid", id), Arg("userid", userId)], ct);
         var user = Json.Items(report?["usergrades"]).FirstOrDefault();
-        return Json.Items(user?["gradeitems"]).Select(i => new
-        {
-            item = Json.Str(i["itemname"]) ?? (Json.Str(i["itemtype"]) == "course" ? "Course total" : null),
-            type = Json.Str(i["itemmodule"]) ?? Json.Str(i["itemtype"]),
-            grade = Json.Str(i["gradeformatted"]),
-            percentage = Json.Str(i["percentageformatted"]),
-            range = Json.Str(i["rangeformatted"]),
-            weight = Json.Str(i["weightformatted"]),
-            gradedOn = time.FromUnix(Json.Long(i["gradedategraded"])),
-            feedback = TimeFormat.PlainText(Json.Str(i["feedback"]), 800),
-        }).ToList();
+        return Json.Items(user?["gradeitems"]).Select(i => new GradedItem(
+            Item: Json.Str(i["itemname"]) ?? (Json.Str(i["itemtype"]) == "course" ? "Course total" : null),
+            Type: Json.Str(i["itemmodule"]) ?? Json.Str(i["itemtype"]),
+            Grade: Json.Str(i["gradeformatted"]),
+            Percentage: Json.Str(i["percentageformatted"]),
+            Range: Json.Str(i["rangeformatted"]),
+            Weight: Json.Str(i["weightformatted"]),
+            GradedOn: time.FromUnix(Json.Long(i["gradedategraded"])),
+            Feedback: TimeFormat.PlainText(Json.Str(i["feedback"]), 800))).ToList();
     });
 
     [McpServerTool(Name = "moodle_get_course_announcements", ReadOnly = true, OpenWorld = false)]
@@ -268,7 +248,7 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
         var news = Json.Items(forums).FirstOrDefault(f => Json.Str(f["type"]) == "news");
         if (news is null)
         {
-            return new { message = "This course has no Announcements forum." };
+            return new ForumNote("This course has no Announcements forum.");
         }
 
         var discussions = await moodle.CallAsync(
@@ -280,14 +260,12 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
             ],
             ct);
 
-        return Json.Items(discussions?["discussions"]).Select(d => new
-        {
-            subject = Json.Str(d["subject"]) ?? Json.Str(d["name"]),
-            author = Json.Str(d["userfullname"]),
-            posted = time.FromUnix(Json.Long(d["created"])),
-            pinned = Json.Bool(d["pinned"]) ? true : (bool?)null,
-            message = TimeFormat.PlainText(Json.Str(d["message"]), 1200),
-        }).ToList();
+        return Json.Items(discussions?["discussions"]).Select(d => new ForumPost(
+            Subject: Json.Str(d["subject"]) ?? Json.Str(d["name"]),
+            Author: Json.Str(d["userfullname"]),
+            Posted: time.FromUnix(Json.Long(d["created"])),
+            Pinned: Json.Bool(d["pinned"]) ? true : (bool?)null,
+            Message: TimeFormat.PlainText(Json.Str(d["message"]), 1200))).ToList();
     });
 
     /// <summary>True when a Moodle timestamp is "not set" (0) or not yet past.</summary>
@@ -337,14 +315,96 @@ public sealed class MoodleTools(MoodleClient moodle, CalendarFeedClient feed, Ti
         return events
             .Where(e => e.Start is { } s && s >= start && s <= end)
             .OrderBy(e => e.Start)
-            .Select(e => new
-            {
-                name = e.Summary,
-                course = e.Course,
-                starts = time.FromUtc(e.Start),
-                ends = e.End == e.Start ? null : time.FromUtc(e.End),
-                description = e.Description,
-                source = "calendar export",
-            }).ToList();
+            .Select(e => new FeedEvent(
+                Name: e.Summary,
+                Course: e.Course,
+                Starts: time.FromUtc(e.Start),
+                Ends: e.End == e.Start ? null : time.FromUtc(e.End),
+                Description: e.Description,
+                Source: "calendar export")).ToList();
     }
+
+    internal sealed record Profile(
+        string? Site,
+        string? SiteUrl,
+        string? MoodleVersion,
+        int? UserId,
+        string? FullName,
+        string? Username,
+        string? Language);
+
+    internal sealed record EnrolledCourse(
+        int? Id,
+        string? ShortName,
+        string? FullName,
+        string? Starts,
+        string? Ends,
+        long? ProgressPercent,
+        string? LastAccess);
+
+    internal sealed record Deadline(
+        string? Name,
+        string? What,
+        string? Course,
+        int? CourseId,
+        string? Type,
+        string? Due,
+        bool? Overdue,
+        string? ActionNeeded,
+        string? Url);
+
+    internal sealed record DeadlineList(List<Deadline> Events, bool Truncated, string Note);
+
+    internal sealed record CalendarEvent(
+        string? Name,
+        int? CourseId,
+        string? Type,
+        string? Activity,
+        string? Starts,
+        long? DurationMinutes,
+        string? Description);
+
+    internal sealed record Assignment(
+        int? AssignmentId,
+        string? Name,
+        string? Course,
+        int? CourseId,
+        string? Opens,
+        string? Due,
+        string? Cutoff,
+        string? Instructions,
+        List<string?>? AttachedFiles);
+
+    internal sealed record AssignmentStatus(
+        string? SubmissionStatus,
+        string? LastChanged,
+        string? GradingStatus,
+        bool? CanEdit,
+        string? Grade,
+        string? GradedOn,
+        string? FeedbackComments);
+
+    internal sealed record CourseSection(string? Section, string? Summary, List<CourseActivity> Items);
+
+    internal sealed record CourseActivity(int? Id, string? Name, string? Type, string? Url, List<CourseFile>? Files);
+
+    internal sealed record CourseFile(string? Name, long? SizeKb, string? Modified);
+
+    internal sealed record CourseTotal(int? CourseId, string? Course, string? Grade, string? Rank);
+
+    internal sealed record GradedItem(
+        string? Item,
+        string? Type,
+        string? Grade,
+        string? Percentage,
+        string? Range,
+        string? Weight,
+        string? GradedOn,
+        string? Feedback);
+
+    internal sealed record ForumNote(string Message);
+
+    internal sealed record ForumPost(string? Subject, string? Author, string? Posted, bool? Pinned, string? Message);
+
+    internal sealed record FeedEvent(string Name, string? Course, string? Starts, string? Ends, string? Description, string Source);
 }
