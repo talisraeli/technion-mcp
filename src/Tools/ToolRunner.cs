@@ -15,23 +15,25 @@ internal static class ToolRunner
         }
         catch (MoodleException ex)
         {
-            return Json.Write(new { error = ex.Message });
+            return Json.Write(new ToolError(ex.Message));
         }
         catch (GradesPlusException ex)
         {
-            return Json.Write(new { error = ex.Message });
+            return Json.Write(new ToolError(ex.Message));
         }
         catch (GradesException ex)
         {
-            return Json.Write(new { error = ex.Message });
+            return Json.Write(new ToolError(ex.Message));
         }
         catch (HttpRequestException ex)
         {
-            return Json.Write(new { error = $"Couldn't reach the site: {ex.Message}" });
+            return Json.Write(new ToolError($"Couldn't reach the site: {ex.Message}"));
         }
         catch (TaskCanceledException)
         {
-            return Json.Write(new { error = "The site took too long to answer." });
+            return Json.Write(new ToolError("The site took too long to answer."));
         }
     }
+
+    internal sealed record ToolError(string Error);
 }

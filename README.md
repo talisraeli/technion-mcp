@@ -337,6 +337,8 @@ The app's secrets and env vars (`Moodle__Token`, `Mcp__AccessKey` and so on) sta
 
 Azure App Service works too (Linux, .NET 11, set the same settings as app settings). Any Docker host works with the included `Dockerfile` (`docker build -t technion-mcp . && docker run -p 8080:8080 -e ... technion-mcp`).
 
+The image holds a native executable, compiled with [Native AOT](https://learn.microsoft.com/dotnet/core/deploying/native-aot/), so a server that scaled to zero wakes up faster and uses less memory. `dotnet run` and the plain `dotnet publish` of the daily export still use the regular runtime, so the PC needs only the .NET SDK. Native AOT can't build JSON code at run time: add every new type a tool returns to `Tools/ToolJson.cs`.
+
 ---
 
 ## 🤖 5. Add it to Claude
@@ -366,6 +368,7 @@ src/
   Tools/GradesPlusTools.cs   the five GR++ MCP tools
   Tools/GradesTools.cs       the three Technion grades MCP tools
   Tools/ToolRunner.cs        error handling shared by all tool sets
+  Tools/ToolJson.cs          the types the tools return, for build-time JSON code
   GradesPlus/                GR++ login client, HTML parser, semester codes
   Grades/                    grades.technion.ac.il login client, HTML parser, semester codes
 tests/TechnionMcp.Tests/    NUnit tests (parsers on HTML fixtures, client login flows)

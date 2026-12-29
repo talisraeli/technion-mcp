@@ -23,7 +23,7 @@ public sealed partial class GradesTools(GradesClient grades, TimeFormat time)
     {
         var sem = GradesSemester.Normalize(semester);
         return (await LoadCoursesAsync(sem, ct))
-            .Select(c => new { courseId = c.CourseId, name = c.Name, group = c.Group, semester = c.Semester })
+            .Select(c => new SiteCourse(CourseId: c.CourseId, Name: c.Name, Group: c.Group, Semester: c.Semester))
             .ToList();
     });
 
@@ -44,23 +44,19 @@ public sealed partial class GradesTools(GradesClient grades, TimeFormat time)
             ?? throw new GradesException($"Course {courseId} isn't in the grades list{(sem is null ? string.Empty : " for semester " + sem)}. See grades_list_courses.");
 
         var items = GradesParser.ParseCourseGrades(await grades.GetPageAsync($"content.aspx?cID={course.InternalId}", ct));
-        return new
-        {
-            courseId = course.CourseId,
-            name = course.Name,
-            semester = course.Semester,
-            items = items.Select(i => new
-            {
-                task = i.Task,
-                category = i.Category,
-                grade = i.Grade,
-                examDate = time.FromLocal(i.ExamDate)?[..10],
-                gradePublished = time.FromLocal(i.Published)?[..10],
-                scan = i.HasScan,
-                scanDate = time.FromLocal(i.ScanDate)?[..10],
-                calculated = i.Calculated,
-            }).ToList(),
-        };
+        return new CourseReport(
+            CourseId: course.CourseId,
+            Name: course.Name,
+            Semester: course.Semester,
+            Items: items.Select(i => new ReportItem(
+                Task: i.Task,
+                Category: i.Category,
+                Grade: i.Grade,
+                ExamDate: time.FromLocal(i.ExamDate)?[..10],
+                GradePublished: time.FromLocal(i.Published)?[..10],
+                Scan: i.HasScan,
+                ScanDate: time.FromLocal(i.ScanDate)?[..10],
+                Calculated: i.Calculated)).ToList());
     });
 
     [McpServerTool(Name = "grades_get_semester_grades", ReadOnly = true, OpenWorld = false)]
@@ -80,7 +76,7 @@ public sealed partial class GradesTools(GradesClient grades, TimeFormat time)
             return items.FirstOrDefault(i => i.Category == "Finals")?.Grade;
         }));
 
-        return courses.Select((c, i) => new { courseId = c.CourseId, name = c.Name, semester = c.Semester, finalGrade = finals[i] }).ToList();
+        return courses.Select((c, i) => new CourseFinal(CourseId: c.CourseId, Name: c.Name, Semester: c.Semester, FinalGrade: finals[i])).ToList();
     });
 
     [McpServerTool(Name = "grades_get_histogram", ReadOnly = true, OpenWorld = false)]
@@ -141,17 +137,15 @@ public sealed partial class GradesTools(GradesClient grades, TimeFormat time)
                 imageError = "The page has no chart image.";
             }
 
-            var text = Json.Write(new
-            {
-                courseId = course.CourseId,
-                name = course.Name,
-                semester = course.Semester,
-                task = item.Task,
-                category = item.Category,
-                yourGrade = item.Grade,
-                statistics = histogram.Statistics,
-                imageError,
-            });
+            var text = Json.Write(new HistogramReport(
+                CourseId: course.CourseId,
+                Name: course.Name,
+                Semester: course.Semester,
+                Task: item.Task,
+                Category: item.Category,
+                YourGrade: item.Grade,
+                Statistics: histogram.Statistics,
+                ImageError: imageError));
 
             var content = new List<ContentBlock> { new TextContentBlock { Text = text } };
             if (image is not null)
@@ -178,4 +172,30 @@ public sealed partial class GradesTools(GradesClient grades, TimeFormat time)
         var courses = GradesParser.ParseCourses(await grades.GetPageAsync("index.aspx", ct));
         return semester is null ? courses : courses.Where(c => c.Semester == semester).ToList();
     }
+
+    internal sealed record SiteCourse(string CourseId, string Name, string Group, string Semester);
+
+    internal sealed record CourseReport(string CourseId, string Name, string Semester, List<ReportItem> Items);
+
+    internal sealed record ReportItem(
+        string Task,
+        string Category,
+        string? Grade,
+        string? ExamDate,
+        string? GradePublished,
+        bool Scan,
+        string? ScanDate,
+        bool Calculated);
+
+    internal sealed record CourseFinal(string CourseId, string Name, string Semester, string? FinalGrade);
+
+    internal sealed record HistogramReport(
+        string CourseId,
+        string Name,
+        string Semester,
+        string Task,
+        string Category,
+        string? YourGrade,
+        GradeStatistics Statistics,
+        string? ImageError);
 }

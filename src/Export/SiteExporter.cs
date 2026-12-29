@@ -105,12 +105,14 @@ public sealed class SiteExporter(MoodleTools moodle, GradesPlusTools gr, IOption
         var result = new JsonArray();
         foreach (var course in Json.Items(courses))
         {
-            result.Add(new JsonObject
+            // Typed as JsonNode: the generic JsonArray.Add<T> needs reflection, which Native AOT doesn't have.
+            JsonNode entry = new JsonObject
             {
                 ["courseId"] = (course["id"] ?? course["courseId"])?.DeepClone(),
                 ["course"] = course[nameField]?.DeepClone(),
                 ["announcements"] = await Parse(read(course)),
-            });
+            };
+            result.Add(entry);
         }
 
         return result;

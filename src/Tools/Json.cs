@@ -11,6 +11,7 @@ internal static class Json
 {
     private static readonly JsonSerializerOptions Options = new()
     {
+        TypeInfoResolver = ToolJson.Default,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
 
@@ -18,7 +19,7 @@ internal static class Json
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    public static string Write(object value) => JsonSerializer.Serialize(value, Options);
+    public static string Write(object value) => JsonSerializer.Serialize(value, Options.GetTypeInfo(value.GetType()));
 
     public static string? Str(JsonNode? node) => node switch
     {

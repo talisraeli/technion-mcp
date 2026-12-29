@@ -44,6 +44,9 @@ builder.Services
     .WithTools<GradesPlusTools>()
     .WithTools<GradesTools>();
 
+// /health answers with a string, and Native AOT needs its JSON code registered too.
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.TypeInfoResolverChain.Insert(0, ToolJson.Default));
+
 var app = builder.Build();
 
 // The key check runs before routing so the /k/{key}/mcp form can be rewritten to /mcp.
